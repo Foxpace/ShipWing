@@ -1,0 +1,153 @@
+package com.tomasrepcik.shipwing.app.navigation
+
+import android.net.Uri
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.tomasrepcik.shipwing.core.model.AppIdentity
+import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
+import com.tomasrepcik.shipwing.core.model.ReleaseBuild
+import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsRoute
+import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingRoute
+import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsRoute
+import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDetailsRoute
+import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsRoute
+import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsRoute
+import com.tomasrepcik.shipwing.feature.history.presentation.history.HistoryRoute
+import com.tomasrepcik.shipwing.feature.settings.presentation.settings.SettingsRoute
+
+@Composable
+fun ShipWingNavigation(
+    onRestart: () -> Unit,
+    notificationTarget: BuildNavigationTarget? = null,
+    onNotificationHandled: () -> Unit = {},
+) {
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val showBottomBar = route in MAIN_DESTINATIONS.map(MainDestination::route)
+    LaunchedEffect(notificationTarget) {
+        notificationTarget ?: return@LaunchedEffect
+        navController.navigate(notificationTarget.buildRoute()) { launchSingleTop = true }
+        onNotificationHandled()
+    }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (showBottomBar) MainNavigationBar(navController, route)
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = APPLICATIONS,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) {
+            composable(APPLICATIONS) {
+                ApplicationsRoute(
+                    snackbarHostState,
+                    onApplicationSelected = { identity -> navController.navigate(identity.detailsRoute()) },
+                    onAddAccount = { navController.navigate(ONBOARDING) },
+                )
+            }
+            composable(DOWNLOADS) { DownloadsRoute(snackbarHostState) }
+            composable(HISTORY) { HistoryRoute() }
+            composable(ACCOUNTS) {
+                AccountsRoute(snackbarHostState) { navController.navigate(ONBOARDING) }
+            }
+            composable(SETTINGS) { SettingsRoute(snackbarHostState, onRestart) }
+            composable(ONBOARDING) {
+                OnboardingRoute(snackbarHostState) { navController.popBackStack() }
+            }
+            composable(DETAILS_ROUTE) {
+                ApplicationDetailsRoute(
+                    onBack = { navController.popBackStack() },
+                    onBuildSelected = { build -> navController.navigate(build.buildRoute()) },
+                )
+            }
+            composable(BUILD_ROUTE) {
+                BuildDetailsRoute(
+                    snackbarHostState,
+                    onBack = { navController.popBackStack() },
+                    onDownloads = { navController.navigate(DOWNLOADS) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainNavigationBar(navController: NavHostController, currentRoute: String?) {
+    NavigationBar {
+        MAIN_DESTINATIONS.forEach { destination ->
+            NavigationBarItem(
+                selected = currentRoute == destination.route,
+                onClick = {
+                    navController.navigate(destination.route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                icon = { Icon(destination.icon, contentDescription = destination.label) },
+                label = { Text(destination.label) },
+            )
+        }
+    }
+}
+
+private fun AppIdentity.detailsRoute(): String = "details/${Uri.encode(accountId.value)}/${Uri.encode(packageName)}"
+
+private fun ReleaseBuild.buildRoute(): String =
+    "build/${Uri.encode(identity.accountId.value)}/${Uri.encode(identity.packageName)}/$versionCode"
+
+private fun BuildNavigationTarget.buildRoute(): String =
+    "build/${Uri.encode(accountId.value)}/${Uri.encode(packageName)}/$versionCode"
+
+private data class MainDestination(
+    val route: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+)
+
+private const val APPLICATIONS = "applications"
+private const val DOWNLOADS = "downloads"
+private const val HISTORY = "history"
+private const val ACCOUNTS = "accounts"
+private const val SETTINGS = "settings"
+private const val ONBOARDING = "onboarding"
+private const val DETAILS_ROUTE = "details/{accountId}/{packageName}"
+private const val BUILD_ROUTE = "build/{accountId}/{packageName}/{versionCode}"
+
+private val MAIN_DESTINATIONS = listOf(
+    MainDestination(APPLICATIONS, "Apps", Icons.Default.Apps),
+    MainDestination(DOWNLOADS, "Downloads", Icons.Default.Download),
+    MainDestination(HISTORY, "History", Icons.Default.History),
+    MainDestination(ACCOUNTS, "Accounts", Icons.Default.ManageAccounts),
+    MainDestination(SETTINGS, "Settings", Icons.Default.Settings),
+)
