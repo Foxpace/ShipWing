@@ -1,0 +1,161 @@
+package com.tomasrepcik.shipwing.feature
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.DispatchersProvider
+import com.tomasrepcik.shipwing.core.database.ShipWingDatabase
+import com.tomasrepcik.shipwing.core.model.AccountId
+import com.tomasrepcik.shipwing.core.model.AppIdentity
+import com.tomasrepcik.shipwing.core.model.InstallAction
+import com.tomasrepcik.shipwing.core.model.InstallResult
+import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.ThemeMode
+import com.tomasrepcik.shipwing.core.model.TrackType
+import com.tomasrepcik.shipwing.feature.history.data.repository.RoomHistoryRepository
+import com.tomasrepcik.shipwing.feature.history.domain.repository.InstallationAttempt
+import com.tomasrepcik.shipwing.feature.settings.data.repository.RoomSettingsRepository
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+@Suppress("InjectDispatcher")
+class RepositoryIntegrationTest {
+    private val dispatchers = object : DispatchersProvider {
+        override val io = Dispatchers.Unconfined
+        override val default = Dispatchers.Unconfined
+    }
+    private val settingsSut by lazy { RoomSettingsRepository(database.preferenceDao(), dispatchers) }
+    private val historySut by lazy {
+        RoomHistoryRepository(
+            database.historyDao(),
+            dispatchers,
+            Clock.fixed(Instant.parse("2026-08-12T10:00:00Z"), ZoneOffset.UTC),
+        )
+    }
+
+    @Before
+    fun resetFixtures() = runBlocking {
+        database.clearAllTables()
+    }
+
+    @Test
+    fun givenDefaultSettingsWhenValuesArePersistedThenTheSutRoundTripsGlobalPreferences() = runBlocking {
+        // Given
+
+        // When
+        settingsSut.setPrivacyLock(true)
+        settingsSut.setAllowCellularMetadata(false)
+        settingsSut.setThemeMode(ThemeMode.DARK)
+        settingsSut.setTrackNotifications(TrackType.PRODUCTION, true)
+        val result = settingsSut.settings()
+
+        // Then
+        val settings = (result as AppResult.Success).value
+        assertTrue(settings.privacyLockEnabled)
+        assertFalse(settings.allowCellularMetadata)
+        assertEquals(ThemeMode.DARK, settings.themeMode)
+        assertTrue(settings.notifications.production)
+    }
+
+    @Test
+    fun givenAnApplicationOverrideWhenItIsRemovedThenTheSutFallsBackToGlobalRules() = runBlocking {
+        // Given
+        val identity = AppIdentity(AccountId("account"), "com.example.app")
+        val override = NotificationPreferences(false, false, false, true)
+        settingsSut.setApplicationNotifications(identity, override)
+        val overridden = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
+
+        // When
+        settingsSut.setApplicationNotifications(identity, null)
+        val inherited = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
+
+        // Then
+        assertTrue(overridden.usesOverride)
+        assertEquals(override, overridden.rules)
+        assertFalse(inherited.usesOverride)
+        assertEquals(NotificationPreferences(), inherited.rules)
+    }
+
+    @Test
+    fun givenABackgroundTimestampWhenConsumedTwiceThenTheSutReturnsItOnlyOnce() = runBlocking {
+        // Given
+        settingsSut.setPrivacyBackgroundedAt(42L)
+
+        // When
+        val first = settingsSut.consumePrivacyBackgroundedAt()
+        val second = settingsSut.consumePrivacyBackgroundedAt()
+
+        // Then
+        assertEquals(42L, (first as AppResult.Success).value)
+        assertNull((second as AppResult.Success).value)
+    }
+
+    @Test
+    fun givenAnInstallationAttemptWhenRecordedThenTheSutStoresMappedHistoryAndSafeDiagnostics() =
+        runBlocking {
+            // Given
+            val identity = AppIdentity(AccountId("account"), "com.example.app")
+            val attempt = InstallationAttempt(
+                identity = identity,
+                applicationName = "Example",
+                track = "internal",
+                releaseName = "Version 42",
+                versionCode = 42,
+                action = InstallAction.UPDATE,
+                result = InstallResult.FAILED,
+                error = AppError(
+                    AppErrorCode.CONFLICT,
+                    "certificate mismatch",
+                    context = mapOf("reason" to "signer"),
+                ),
+            )
+
+            // When
+            historySut.record(attempt)
+            val result = historySut.observeHistory().first()
+
+            // Then
+            val entry = (result as AppResult.Success).value.single()
+            assertEquals(identity, entry.identity)
+            assertEquals(Instant.parse("2026-08-12T10:00:00Z"), entry.timestamp)
+            assertEquals(AppErrorCode.CONFLICT.name, entry.errorCode)
+            assertEquals("reason=signer", entry.safeDiagnostic)
+        }
+
+    companion object {
+        private lateinit var database: ShipWingDatabase
+
+        @JvmStatic
+        @BeforeClass
+        fun prepareAll() {
+            val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+            database = Room.inMemoryDatabaseBuilder(context, ShipWingDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownAll() {
+            database.close()
+        }
+    }
+}
