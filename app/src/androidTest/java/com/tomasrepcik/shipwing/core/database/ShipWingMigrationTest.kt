@@ -16,7 +16,23 @@ class ShipWingMigrationTest {
     )
 
     @Test
-    fun migrationOneToTwoAddsReleaseCertificateWithoutLosingRows() {
+    fun `Given a version one database when migrated to version two then validation preserves existing rows`() {
+        // GIVEN
+        seedVersionOneDatabase()
+
+        // WHEN
+        val migrated = helper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            2,
+            true,
+            ShipWingDatabaseFactory.MIGRATION_1_2,
+        )
+
+        // THEN
+        migrated.close()
+    }
+
+    private fun seedVersionOneDatabase() {
         helper.createDatabase(DATABASE_NAME, 1).use { database ->
             database.execSQL(
                 """
@@ -45,13 +61,6 @@ class ShipWingMigrationTest {
                 """.trimIndent(),
             )
         }
-
-        helper.runMigrationsAndValidate(
-            DATABASE_NAME,
-            2,
-            true,
-            ShipWingDatabaseFactory.MIGRATION_1_2,
-        )
     }
 
     private companion object {

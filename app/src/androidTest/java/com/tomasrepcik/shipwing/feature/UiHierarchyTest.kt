@@ -29,7 +29,8 @@ class UiHierarchyTest {
     val compose = createAndroidComposeRule<ComposeTestActivity>()
 
     @Test
-    fun settingsUsesDistinctScreenSectionAndItemLevels() {
+    fun `Given the settings screen when rendered then screen section and item levels are distinct`() {
+        // GIVEN
         compose.setContent {
             ShipWingTheme {
                 SettingsScreen(
@@ -40,6 +41,7 @@ class UiHierarchyTest {
             }
         }
 
+        // WHEN
         val screenTitle = compose
             .onNodeWithText("Settings")
             .fetchSemanticsNode()
@@ -56,12 +58,14 @@ class UiHierarchyTest {
             .boundsInRoot
             .height
 
+        // THEN
         assertTrue(screenTitle > sectionTitle)
         assertTrue(sectionTitle > itemTitle)
     }
 
     @Test
-    fun appsTopBarUsesDistinctManualPackageAndAccountActions() {
+    fun `Given the applications screen when rendered then package and account actions are distinct`() {
+        // GIVEN
         compose.setContent {
             ShipWingTheme {
                 ApplicationsScreen(
@@ -71,12 +75,18 @@ class UiHierarchyTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Enter package name").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Add account").assertIsDisplayed()
+        // WHEN
+        val packageAction = compose.onNodeWithContentDescription("Enter package name")
+        val accountAction = compose.onNodeWithContentDescription("Add account")
+
+        // THEN
+        packageAction.assertIsDisplayed()
+        accountAction.assertIsDisplayed()
     }
 
     @Test
-    fun lightAndDarkThemesHaveClearlyDifferentSurfaceLuminance() {
+    fun `Given light and dark themes when rendered together then light has greater surface luminance`() {
+        // GIVEN
         compose.setContent {
             Row(Modifier.fillMaxSize()) {
                 ShipWingTheme(darkTheme = false) {
@@ -94,10 +104,12 @@ class UiHierarchyTest {
             }
         }
 
+        // WHEN
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val light = pixels[pixels.width / 4, pixels.height / 2].luminance()
         val dark = pixels[pixels.width * 3 / 4, pixels.height / 2].luminance()
 
+        // THEN
         assertTrue(light > dark)
     }
 }
