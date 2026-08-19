@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface DownloadRepository {
     fun observeDownloads(): Flow<AppResult<List<DownloadRecord>>>
     fun observeStorageBytes(): Flow<Long>
-    suspend fun request(build: ReleaseBuild, cellularApproved: Boolean): AppResult<String>
+    suspend fun enqueueBuildDownload(build: ReleaseBuild, cellularApproved: Boolean): AppResult<String>
     suspend fun delete(downloadId: String): AppResult<Unit>
     suspend fun deleteForAccount(accountId: AccountId): AppResult<Unit>
     suspend fun cleanupExpired(): AppResult<Unit>
