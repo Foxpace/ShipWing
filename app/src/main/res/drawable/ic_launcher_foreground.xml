@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A bold install glyph: the app's central action at a glance. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,25L60,25L60,54L73,54L54,75L35,54L48,54L48,25z" />
+    <path
+        android:fillColor="#90CDDF"
+        android:pathData="M29,76L39,76L39,82L69,82L69,76L79,76L79,91L29,91L29,76z" />
+    <path
+        android:fillColor="#C6E8F4"
+        android:pathData="M39,72L69,72L69,77L39,77L39,72z" />
+</vector>
