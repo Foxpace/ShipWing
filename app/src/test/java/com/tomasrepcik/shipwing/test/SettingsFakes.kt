@@ -6,6 +6,7 @@ import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SecureDataEraser
@@ -62,14 +63,9 @@ class FakeSettingsRepository(
         return AppResult.Success(Unit)
     }
 
-    override suspend fun setTrackNotifications(trackType: TrackType, enabled: Boolean): AppResult<Unit> =
+    override suspend fun setTrackNotifications(trackType: TrackType, status: NotificationStatus): AppResult<Unit> =
         updateSettings { current ->
-            val notifications = when (trackType) {
-                TrackType.INTERNAL -> current.notifications.copy(internal = enabled)
-                TrackType.CLOSED -> current.notifications.copy(closed = enabled)
-                TrackType.OPEN -> current.notifications.copy(open = enabled)
-                TrackType.PRODUCTION -> current.notifications.copy(production = enabled)
-            }
+            val notifications = current.notifications.withStatus(trackType, status)
             current.copy(notifications = notifications)
         }
 

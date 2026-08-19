@@ -29,6 +29,7 @@ import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 
 @Composable
 fun SettingsScreen(
@@ -37,6 +38,7 @@ fun SettingsScreen(
     showEraseConfirmation: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val notificationRules = state.settings.notifications
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         if (state.isLoading) {
             LoadingState(Modifier.padding(padding))
@@ -68,33 +70,53 @@ fun SettingsScreen(
                 SettingSwitch(
                     title = "Internal testing",
                     description = "Notify for newly discovered internal-testing builds.",
-                    checked = state.settings.notifications.internal,
+                    checked = notificationRules.internal.isEnabled,
                     onCheckedChange = { enabled ->
-                        onAction(SettingsAction.TrackNotificationsChanged(TrackType.INTERNAL, enabled))
+                        onAction(
+                            SettingsAction.TrackNotificationsChanged(
+                                TrackType.INTERNAL,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
                     },
                 )
                 SettingSwitch(
                     title = "Closed testing",
                     description = "Notify for newly discovered closed and custom-track builds.",
-                    checked = state.settings.notifications.closed,
+                    checked = notificationRules.closed.isEnabled,
                     onCheckedChange = { enabled ->
-                        onAction(SettingsAction.TrackNotificationsChanged(TrackType.CLOSED, enabled))
+                        onAction(
+                            SettingsAction.TrackNotificationsChanged(
+                                TrackType.CLOSED,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
                     },
                 )
                 SettingSwitch(
                     title = "Open testing",
                     description = "Notify for newly discovered open-testing builds.",
-                    checked = state.settings.notifications.open,
+                    checked = notificationRules.open.isEnabled,
                     onCheckedChange = { enabled ->
-                        onAction(SettingsAction.TrackNotificationsChanged(TrackType.OPEN, enabled))
+                        onAction(
+                            SettingsAction.TrackNotificationsChanged(
+                                TrackType.OPEN,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
                     },
                 )
                 SettingSwitch(
                     title = "Production",
                     description = "Notify for newly discovered production builds.",
-                    checked = state.settings.notifications.production,
+                    checked = notificationRules.production.isEnabled,
                     onCheckedChange = { enabled ->
-                        onAction(SettingsAction.TrackNotificationsChanged(TrackType.PRODUCTION, enabled))
+                        onAction(
+                            SettingsAction.TrackNotificationsChanged(
+                                TrackType.PRODUCTION,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
                     },
                 )
                 SettingsSectionTitle("Local data")

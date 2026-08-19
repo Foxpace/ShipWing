@@ -4,6 +4,7 @@ import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 
 data class SettingsUiState(
     val isLoading: Boolean = true,
@@ -17,7 +18,10 @@ sealed interface SettingsAction {
     data class PrivacyLockChanged(val enabled: Boolean) : SettingsAction
     data class CellularMetadataChanged(val enabled: Boolean) : SettingsAction
     data class ThemeModeChanged(val themeMode: ThemeMode) : SettingsAction
-    data class TrackNotificationsChanged(val trackType: TrackType, val enabled: Boolean) : SettingsAction
+    data class TrackNotificationsChanged(
+        val trackType: TrackType,
+        val status: NotificationStatus,
+    ) : SettingsAction
     data object EraseAllClicked : SettingsAction
     data object EraseAllConfirmed : SettingsAction
     data object EraseAllCancelled : SettingsAction

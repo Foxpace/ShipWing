@@ -8,7 +8,8 @@ import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.DispatchersProvider
-import com.tomasrepcik.shipwing.core.security.KeystoreCipher
+import com.tomasrepcik.shipwing.core.security.DataEncryption
+import com.tomasrepcik.shipwing.core.security.EncryptionKey
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,7 @@ private val Context.databaseEnvelopeDataStore by preferencesDataStore(name = "sh
 
 class DatabasePassphraseStore(
     context: Context,
-    private val cipher: KeystoreCipher,
+    private val encryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
 ) {
     private val dataStore = context.applicationContext.databaseEnvelopeDataStore
@@ -25,14 +26,18 @@ class DatabasePassphraseStore(
     fun getOrCreate(): AppResult<ByteArray> {
         val envelope = runBlocking(dispatchers.io) { dataStore.data.first()[ENVELOPE_KEY] }
         if (envelope != null) {
-            return cipher.decrypt(KeystoreCipher.DATABASE_ALIAS, envelope, KeystoreCipher.aad(DATABASE_NAME))
+            return encryption.decrypt(
+                EncryptionKey.DATABASE_PASSPHRASE,
+                envelope,
+                DataEncryption.associatedData(DATABASE_NAME),
+            )
         }
         val passphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
         return when (
-            val encrypted = cipher.encrypt(
-                KeystoreCipher.DATABASE_ALIAS,
+            val encrypted = encryption.encrypt(
+                EncryptionKey.DATABASE_PASSPHRASE,
                 passphrase,
-                KeystoreCipher.aad(DATABASE_NAME),
+                DataEncryption.associatedData(DATABASE_NAME),
             )
         ) {
             is AppResult.Success -> {
@@ -59,7 +64,7 @@ class DatabasePassphraseStore(
         return if (removed.isFailure) {
             AppResult.Failure(persistenceError(removed.exceptionOrNull()))
         } else {
-            cipher.deleteKey(KeystoreCipher.DATABASE_ALIAS)
+            encryption.deleteKey(EncryptionKey.DATABASE_PASSPHRASE)
         }
     }
 

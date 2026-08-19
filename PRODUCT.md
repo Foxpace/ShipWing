@@ -233,6 +233,8 @@ Cancellation or failed uninstall must stop the flow. ShipWing must not attempt t
 - Notify only for version codes first discovered after the initial baseline.
 - Let the user select which tracks produce notifications.
 - Initially enable notifications for testing tracks and disable production notifications.
+- Each track has an explicit enabled or disabled notification status.
+- Each application either inherits the global track statuses or uses its own custom statuses.
 - Support global settings and per-application overrides.
 - Do not repeat a notification for the same `(account, package, track, versionCode)`.
 - Include account label, application, track, release, and version code.

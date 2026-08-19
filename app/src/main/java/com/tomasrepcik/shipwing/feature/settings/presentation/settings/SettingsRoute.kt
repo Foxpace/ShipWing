@@ -42,7 +42,7 @@ fun SettingsRoute(
     SettingsScreen(
         state = state,
         onAction = { action ->
-            if (action is SettingsAction.TrackNotificationsChanged && action.enabled &&
+            if (action is SettingsAction.TrackNotificationsChanged && action.status.isEnabled &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED

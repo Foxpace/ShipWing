@@ -1,6 +1,6 @@
 package com.tomasrepcik.shipwing.core.security.model
 
-import com.tomasrepcik.shipwing.core.security.KeystoreCipher
+import com.tomasrepcik.shipwing.core.security.DataEncryption
 
 data class ArtifactMetadata(
     val accountId: String,
@@ -8,7 +8,7 @@ data class ArtifactMetadata(
     val versionCode: Long,
     val expectedDigest: String,
 ) {
-    fun associatedData(): ByteArray = KeystoreCipher.aad(
+    fun associatedData(): ByteArray = DataEncryption.associatedData(
         "$accountId|$packageName|$versionCode|$expectedDigest",
     )
 }

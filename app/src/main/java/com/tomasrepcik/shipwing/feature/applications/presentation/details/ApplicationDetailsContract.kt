@@ -3,6 +3,8 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.details
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.TrackType
 
 data class ApplicationDetailsUiState(
@@ -23,10 +25,10 @@ sealed interface ApplicationDetailsAction {
     data class BuildClicked(val build: ReleaseBuild) : ApplicationDetailsAction
     data class VersionLookupChanged(val value: String) : ApplicationDetailsAction
     data object LookupClicked : ApplicationDetailsAction
-    data class NotificationOverrideChanged(val enabled: Boolean) : ApplicationDetailsAction
+    data class NotificationOverrideChanged(val override: NotificationOverride) : ApplicationDetailsAction
     data class TrackNotificationChanged(
         val trackType: TrackType,
-        val enabled: Boolean,
+        val status: NotificationStatus,
     ) : ApplicationDetailsAction
 }
 

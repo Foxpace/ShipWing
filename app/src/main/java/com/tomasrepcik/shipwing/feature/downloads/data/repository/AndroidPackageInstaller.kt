@@ -12,7 +12,7 @@ import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.suspendAppResultOf
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
 import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadEntity
 import com.tomasrepcik.shipwing.feature.downloads.data.local.artifactKeys
 import java.util.UUID
@@ -21,7 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 
 internal class AndroidPackageInstaller(
     context: Context,
-    private val artifacts: EncryptedArtifactStore,
+    private val artifacts: ArtifactFileStore,
 ) {
     private val applicationContext = context.applicationContext
     private val installer = applicationContext.packageManager.packageInstaller

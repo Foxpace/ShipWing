@@ -35,7 +35,7 @@ class SettingsViewModel(
             }
             is SettingsAction.ThemeModeChanged -> save { settings.setThemeMode(action.themeMode) }
             is SettingsAction.TrackNotificationsChanged -> save {
-                settings.setTrackNotifications(action.trackType, action.enabled)
+                settings.setTrackNotifications(action.trackType, action.status)
             }
             SettingsAction.EraseAllClicked -> sendEffect(SettingsEffect.ConfirmEraseAll)
             SettingsAction.EraseAllConfirmed -> eraseAll()

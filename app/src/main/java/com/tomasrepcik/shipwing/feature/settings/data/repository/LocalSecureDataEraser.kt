@@ -8,7 +8,7 @@ import com.tomasrepcik.shipwing.core.common.DispatchersProvider
 import com.tomasrepcik.shipwing.core.common.suspendAppResultOf
 import com.tomasrepcik.shipwing.core.database.DatabasePassphraseStore
 import com.tomasrepcik.shipwing.core.database.ShipWingDatabase
-import com.tomasrepcik.shipwing.core.security.KeystoreCipher
+import com.tomasrepcik.shipwing.core.security.DataEncryption
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepository
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SecureDataEraser
 import kotlinx.coroutines.withContext
@@ -18,7 +18,7 @@ class LocalSecureDataEraser(
     private val database: ShipWingDatabase,
     private val downloads: DownloadRepository,
     private val passphraseStore: DatabasePassphraseStore,
-    private val cipher: KeystoreCipher,
+    private val encryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
 ) : SecureDataEraser {
     private val applicationContext = context.applicationContext
@@ -32,11 +32,8 @@ class LocalSecureDataEraser(
                 "Encrypted database could not be deleted"
             }
             check(passphraseStore.clear() is AppResult.Success) { "Database key envelope could not be erased" }
-            check(cipher.deleteKey(KeystoreCipher.CREDENTIAL_ALIAS) is AppResult.Success) {
-                "Credential encryption key could not be erased"
-            }
-            check(cipher.deleteKey(KeystoreCipher.ARTIFACT_ALIAS) is AppResult.Success) {
-                "Artifact encryption key could not be erased"
+            check(encryption.deleteAllKeys() is AppResult.Success) {
+                "Encryption keys could not be erased"
             }
         }
     }

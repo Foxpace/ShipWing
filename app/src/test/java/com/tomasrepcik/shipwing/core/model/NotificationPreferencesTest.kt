@@ -8,10 +8,10 @@ class NotificationPreferencesTest {
     fun `Given notification preferences when encoded and decoded then every owned field round trips`() {
         // GIVEN
         val preferences = NotificationPreferences(
-            internal = false,
-            closed = true,
-            open = false,
-            production = true,
+            internal = NotificationStatus.DISABLED,
+            closed = NotificationStatus.ENABLED,
+            open = NotificationStatus.DISABLED,
+            production = NotificationStatus.ENABLED,
         )
 
         // WHEN
@@ -22,16 +22,21 @@ class NotificationPreferencesTest {
     }
 
     @Test
-    fun `Given the existing persisted JSON shape when decoded then its notification flags are preserved`() {
+    fun `Given persisted notification statuses when decoded then every rule is preserved`() {
         // GIVEN
-        val persisted = """{"internal":true,"closed":false,"open":true,"production":false}"""
+        val persisted = """{"internal":"ENABLED","closed":"DISABLED","open":"ENABLED","production":"DISABLED"}"""
 
         // WHEN
         val decoded = NotificationPreferences.decode(persisted)
 
         // THEN
         assertEquals(
-            NotificationPreferences(internal = true, closed = false, open = true, production = false),
+            NotificationPreferences(
+                internal = NotificationStatus.ENABLED,
+                closed = NotificationStatus.DISABLED,
+                open = NotificationStatus.ENABLED,
+                production = NotificationStatus.DISABLED,
+            ),
             decoded,
         )
     }

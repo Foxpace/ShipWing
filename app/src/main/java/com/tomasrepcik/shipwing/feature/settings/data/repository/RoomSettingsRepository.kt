@@ -9,6 +9,8 @@ import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.AccountId
@@ -43,7 +45,11 @@ class RoomSettingsRepository(
                 ?.let(NotificationPreferences::decode)
             AppResult.Success(
                 ApplicationNotificationPreferences(
-                    usesOverride = override != null,
+                    override = if (override == null) {
+                        NotificationOverride.INHERIT_GLOBAL
+                    } else {
+                        NotificationOverride.CUSTOM
+                    },
                     rules = override ?: global,
                 ),
             )
@@ -78,8 +84,8 @@ class RoomSettingsRepository(
             }
         }
 
-    override suspend fun setTrackNotifications(trackType: TrackType, enabled: Boolean): AppResult<Unit> =
-        savePreference(dao, dispatchers, trackType.preferenceKey(), enabled.toString())
+    override suspend fun setTrackNotifications(trackType: TrackType, status: NotificationStatus): AppResult<Unit> =
+        savePreference(dao, dispatchers, trackType.preferenceKey(), status.name)
 
     override suspend fun setApplicationNotifications(
         identity: AppIdentity,
@@ -112,7 +118,6 @@ private suspend fun savePreference(
 
 private fun List<PreferenceEntity>.toSettings(): AppSettings {
     val settings = associate { preference -> preference.key to preference.value }
-    val legacyTesting = settings[LEGACY_TESTING_NOTIFICATIONS]?.toBoolean() ?: true
     return AppSettings(
         privacyLockEnabled = settings[PRIVACY_LOCK].toBoolean(),
         allowCellularMetadata = settings[ALLOW_CELLULAR_METADATA]?.toBoolean() ?: true,
@@ -120,13 +125,20 @@ private fun List<PreferenceEntity>.toSettings(): AppSettings {
             ?.let { value -> ThemeMode.entries.find { mode -> mode.name == value } }
             ?: ThemeMode.SYSTEM,
         notifications = NotificationPreferences(
-            internal = settings[INTERNAL_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-            closed = settings[CLOSED_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-            open = settings[OPEN_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-            production = settings[PRODUCTION_NOTIFICATIONS].toBoolean(),
+            internal = settings.notificationStatus(INTERNAL_NOTIFICATIONS, NotificationStatus.ENABLED),
+            closed = settings.notificationStatus(CLOSED_NOTIFICATIONS, NotificationStatus.ENABLED),
+            open = settings.notificationStatus(OPEN_NOTIFICATIONS, NotificationStatus.ENABLED),
+            production = settings.notificationStatus(PRODUCTION_NOTIFICATIONS, NotificationStatus.DISABLED),
         ),
     )
 }
+
+private fun Map<String, String>.notificationStatus(
+    key: String,
+    default: NotificationStatus,
+): NotificationStatus = get(key)
+    ?.let { value -> NotificationStatus.entries.find { status -> status.name == value } }
+    ?: default
 
 private fun TrackType.preferenceKey(): String = when (this) {
     TrackType.INTERNAL -> INTERNAL_NOTIFICATIONS
@@ -148,7 +160,6 @@ private const val PRIVACY_LOCK = "privacy_lock"
 private const val PRIVACY_BACKGROUNDED_AT = "privacy_backgrounded_at"
 private const val ALLOW_CELLULAR_METADATA = "allow_cellular_metadata"
 private const val THEME_MODE = "theme_mode"
-private const val LEGACY_TESTING_NOTIFICATIONS = "testing_notifications"
 private const val INTERNAL_NOTIFICATIONS = "internal_notifications"
 private const val CLOSED_NOTIFICATIONS = "closed_notifications"
 private const val OPEN_NOTIFICATIONS = "open_notifications"

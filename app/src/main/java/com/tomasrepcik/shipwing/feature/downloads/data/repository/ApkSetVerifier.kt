@@ -5,14 +5,14 @@ import android.os.Build
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
 import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadEntity
 import com.tomasrepcik.shipwing.feature.downloads.data.local.artifactKeys
 import java.util.Locale
 
 class ApkSetVerifier(
     context: Context,
-    store: EncryptedArtifactStore,
+    store: ArtifactFileStore,
 ) {
     private val inspector = ApkInspector(store)
     private val strategies: List<ApkVerificationStrategy> = listOf(

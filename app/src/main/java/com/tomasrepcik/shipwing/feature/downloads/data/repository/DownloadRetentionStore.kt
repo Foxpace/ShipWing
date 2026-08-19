@@ -3,7 +3,7 @@ package com.tomasrepcik.shipwing.feature.downloads.data.repository
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.suspendAppResultOf
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
 import com.tomasrepcik.shipwing.feature.applications.data.local.CatalogDao
 import com.tomasrepcik.shipwing.feature.applications.data.repository.buildState
 import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadDao
@@ -15,7 +15,7 @@ import java.time.Duration
 internal class DownloadRetentionStore(
     private val downloads: DownloadDao,
     private val catalog: CatalogDao,
-    private val artifacts: EncryptedArtifactStore,
+    private val artifacts: ArtifactFileStore,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     suspend fun delete(downloadId: String): AppResult<Unit> = suspendAppResultOf(::downloadStorageError) {

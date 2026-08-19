@@ -4,17 +4,17 @@ import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.suspendAppResultOf
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 import com.tomasrepcik.shipwing.core.network.toNetworkError
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
 import com.tomasrepcik.shipwing.core.security.model.ArtifactId
 import com.tomasrepcik.shipwing.core.security.model.ArtifactKey
 import com.tomasrepcik.shipwing.core.security.model.ArtifactMetadata
 import com.tomasrepcik.shipwing.feature.accounts.data.remote.AccessTokenProvider
 import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadDao
 
-internal class EncryptedArtifactDownloader(
+internal class ArtifactDownloader(
     private val service: com.tomasrepcik.shipwing.feature.downloads.data.remote.ArtifactDownloadService,
     private val tokens: AccessTokenProvider,
-    private val artifacts: EncryptedArtifactStore,
+    private val artifacts: ArtifactFileStore,
     private val downloads: DownloadDao,
 ) {
     suspend fun download(downloadId: String, build: ReleaseBuild): AppResult<DownloadedArtifacts> {

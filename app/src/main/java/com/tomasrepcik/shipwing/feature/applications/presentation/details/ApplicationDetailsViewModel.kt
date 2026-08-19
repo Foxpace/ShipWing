@@ -8,6 +8,8 @@ import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.feature.applications.domain.repository.CatalogRepository
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SettingsRepository
@@ -48,8 +50,8 @@ class ApplicationDetailsViewModel(
                 state.copy(versionLookup = action.value, lookupMessage = null)
             }
             ApplicationDetailsAction.LookupClicked -> lookup()
-            is ApplicationDetailsAction.NotificationOverrideChanged -> setOverride(action.enabled)
-            is ApplicationDetailsAction.TrackNotificationChanged -> setTrackRule(action.trackType, action.enabled)
+            is ApplicationDetailsAction.NotificationOverrideChanged -> setOverride(action.override)
+            is ApplicationDetailsAction.TrackNotificationChanged -> setTrackRule(action.trackType, action.status)
         }
     }
 
@@ -90,20 +92,14 @@ class ApplicationDetailsViewModel(
         }
     }
 
-    private fun setOverride(enabled: Boolean) {
+    private fun setOverride(override: NotificationOverride) {
         val rules = _state.value.applicationNotifications.rules
-        saveNotificationRules(if (enabled) rules else null)
+        saveNotificationRules(if (override == NotificationOverride.CUSTOM) rules else null)
     }
 
-    private fun setTrackRule(trackType: TrackType, enabled: Boolean) {
+    private fun setTrackRule(trackType: TrackType, status: NotificationStatus) {
         val current = _state.value.applicationNotifications.rules
-        val updated = when (trackType) {
-            TrackType.INTERNAL -> current.copy(internal = enabled)
-            TrackType.CLOSED -> current.copy(closed = enabled)
-            TrackType.OPEN -> current.copy(open = enabled)
-            TrackType.PRODUCTION -> current.copy(production = enabled)
-        }
-        saveNotificationRules(updated)
+        saveNotificationRules(current.withStatus(trackType, status))
     }
 
     private fun saveNotificationRules(preferences: NotificationPreferences?) {

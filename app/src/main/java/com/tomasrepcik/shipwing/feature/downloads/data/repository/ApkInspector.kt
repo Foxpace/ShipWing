@@ -8,7 +8,7 @@ import com.android.apksig.internal.apk.AndroidBinXmlParser
 import com.android.apksig.util.DataSources
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.appResultOf
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
 import com.tomasrepcik.shipwing.core.security.model.ArtifactKey
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -17,7 +17,7 @@ import java.security.MessageDigest
 import java.util.Locale
 
 internal class ApkInspector(
-    private val store: EncryptedArtifactStore,
+    private val store: ArtifactFileStore,
 ) {
     fun inspect(key: ArtifactKey): AppResult<VerifiedApk> {
         val source = store.open(key)

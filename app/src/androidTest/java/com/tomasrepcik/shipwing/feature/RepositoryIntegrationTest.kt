@@ -14,6 +14,8 @@ import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.InstallAction
 import com.tomasrepcik.shipwing.core.model.InstallResult
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.feature.history.data.repository.RoomHistoryRepository
@@ -64,7 +66,7 @@ class RepositoryIntegrationTest {
         settingsSut.setPrivacyLock(true)
         settingsSut.setAllowCellularMetadata(false)
         settingsSut.setThemeMode(ThemeMode.DARK)
-        settingsSut.setTrackNotifications(TrackType.PRODUCTION, true)
+        settingsSut.setTrackNotifications(TrackType.PRODUCTION, NotificationStatus.ENABLED)
         val result = settingsSut.settings()
 
         // THEN
@@ -72,14 +74,19 @@ class RepositoryIntegrationTest {
         assertTrue(settings.privacyLockEnabled)
         assertFalse(settings.allowCellularMetadata)
         assertEquals(ThemeMode.DARK, settings.themeMode)
-        assertTrue(settings.notifications.production)
+        assertEquals(NotificationStatus.ENABLED, settings.notifications.production)
     }
 
     @Test
     fun `Given an application override when removed then repository falls back to global rules`() = runBlocking {
         // GIVEN
         val identity = AppIdentity(AccountId("account"), "com.example.app")
-        val override = NotificationPreferences(false, false, false, true)
+        val override = NotificationPreferences(
+            internal = NotificationStatus.DISABLED,
+            closed = NotificationStatus.DISABLED,
+            open = NotificationStatus.DISABLED,
+            production = NotificationStatus.ENABLED,
+        )
         settingsSut.setApplicationNotifications(identity, override)
         val overridden = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
 
@@ -88,9 +95,9 @@ class RepositoryIntegrationTest {
         val inherited = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
 
         // THEN
-        assertTrue(overridden.usesOverride)
+        assertEquals(NotificationOverride.CUSTOM, overridden.override)
         assertEquals(override, overridden.rules)
-        assertFalse(inherited.usesOverride)
+        assertEquals(NotificationOverride.INHERIT_GLOBAL, inherited.override)
         assertEquals(NotificationPreferences(), inherited.rules)
     }
 

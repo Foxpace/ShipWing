@@ -246,8 +246,8 @@ Room backed by SQLCipher is the required local database for accounts, app/releas
 ### SQLCipher passphrase
 
 - Generate a cryptographically random 256-bit database passphrase on first use.
-- Generate a separate non-exportable AES-256 wrapping key in Android Keystore.
-- Encrypt the passphrase with AES-GCM and store only a versioned ciphertext envelope outside the database.
+- Ask the shared encryption-key provider for the database-passphrase key; feature and persistence code never creates or looks up Keystore aliases directly.
+- Encrypt the passphrase through `DataEncryption` and store only its versioned encrypted payload outside the database.
 - Decrypt it only while opening Room, pass mutable bytes to SQLCipher, and clear them afterward where practical.
 - Never hard-code, derive from device identifiers, log, back up, or synchronize the passphrase.
 
@@ -255,10 +255,18 @@ Room backed by SQLCipher is the required local database for accounts, app/releas
 
 Android Keystore stores cryptographic keys, not arbitrary passwords or credentials.
 
-- Store a non-exportable AES-256 credential key in Keystore.
-- Encrypt OAuth tokens, service-account material, and other secrets with AES-GCM before saving ciphertext in SQLCipher.
-- Use a fresh random nonce and versioned envelope for every encryption.
+- Ask the shared encryption-key provider for the account-credential key.
+- Encrypt OAuth tokens, service-account material, and other secrets through `DataEncryption` at the DAO/repository persistence boundary before saving ciphertext in SQLCipher.
+- Do not add credential-specific ciphers, encrypted-store wrappers, envelope codecs, or key lookup logic.
 - Keep decrypted secrets in memory only as long as needed and clear mutable buffers where practical.
+
+### Shared encryption boundary
+
+- `AndroidEncryptionKeyProvider` is the single production source for purpose-scoped, non-exportable AES-256 keys. Purpose separation does not permit a second key-management implementation.
+- `DataEncryption` is the single implementation of AES-256-GCM encryption and decryption for database passphrases, account credentials, and artifact files.
+- All encrypted values and streams use the same versioned payload header, fresh random nonce, authenticated-data handling, and failure mapping.
+- DataStore, Room repositories/DAOs, and file stores own only persistence and serialization. They delegate cryptography and key lifecycle to the shared core boundary.
+- Missing or invalidated keys fail closed with `AppErrorCode.STORAGE`; never silently recreate a key over existing encrypted data.
 
 ### Representation and serialization
 
@@ -269,20 +277,27 @@ Android Keystore stores cryptographic keys, not arbitrary passwords or credentia
 
 ### Binary artifacts
 
-- Encrypt cached APKs and other binaries with AES-256-GCM in app-private storage.
-- Use a fresh nonce per file and a versioned header.
+- Encrypt cached APKs and other binaries through `DataEncryption` in app-private storage.
+- Use the shared encrypted-payload format and a fresh nonce per file.
 - Authenticate account ID, package name, version code, and expected digest as associated data.
 - Stream decryption directly into verification and PackageInstaller without plaintext temporary files.
 - Treat tag, digest, or metadata mismatch as corruption and delete the artifact.
 - Address artifacts through a typed stable key, not a caller-supplied file name. The storage module derives the file location and authenticated metadata from the key.
 - Use a domain key for singleton artifacts and a UUID-backed key for collections of artifacts. Return `StoredArtifact` metadata from key-based lookup, write, and open operations.
-- Keep file layout, header encoding, and encryption streams in separate internal modules. `EncryptedArtifactStore` coordinates them through a small key-based interface.
+- `ArtifactFileStore` owns file addressing, atomic writes, digests, and cleanup. It does not implement encryption, payload headers, or key wrapping.
 
-Missing or invalidated Keystore keys fail closed with `AppErrorCode.STORAGE`; never silently recreate them over existing encrypted data. Account removal deletes its records and files. Erase-all closes/deletes Room, encrypted files, the wrapped passphrase, and Keystore keys.
+Account removal deletes its records and files. Erase-all closes/deletes Room, encrypted files, the encrypted passphrase, and all purpose-scoped Keystore keys through the shared provider.
+
+### Notification settings
+
+- Represent every track rule as `NotificationStatus.ENABLED` or `NotificationStatus.DISABLED`; do not carry notification policy as unlabelled booleans through model, repository, or action boundaries.
+- Represent application behavior as `NotificationOverride.INHERIT_GLOBAL` or `NotificationOverride.CUSTOM`.
+- Compose switches may translate their platform Boolean at the UI boundary, but persistence stores enum names and notification policy consumes enum values.
+- Testing-track rules default to enabled and production defaults to disabled. Do not retain a combined testing flag or fallback migration path.
 
 ## Dependency injection and models
 
-- Constructor-inject ViewModels, repositories, data sources, use cases, dispatchers, HTTP authentication, and encryption components.
+- Constructor-inject ViewModels, repositories, data sources, use cases, dispatchers, HTTP authentication, and the shared encryption boundary.
 - Depend on interfaces and wire implementations at the application composition root.
 - Do not use service locators or static singleton access.
 - Keep DTOs in `data/remote`, entities in `data/local`, domain models in `domain/model`, and display-specific models in presentation.

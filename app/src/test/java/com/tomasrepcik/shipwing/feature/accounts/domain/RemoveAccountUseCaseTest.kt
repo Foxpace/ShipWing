@@ -9,6 +9,7 @@ import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
 import com.tomasrepcik.shipwing.core.model.InstallationHistory
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
@@ -126,7 +127,10 @@ class RemoveAccountUseCaseTest {
         override suspend fun setThemeMode(themeMode: ThemeMode): AppResult<Unit> = error("Not used")
         override suspend fun consumePrivacyBackgroundedAt(): AppResult<Long?> = error("Not used")
         override suspend fun setPrivacyBackgroundedAt(epochMillis: Long): AppResult<Unit> = error("Not used")
-        override suspend fun setTrackNotifications(trackType: TrackType, enabled: Boolean): AppResult<Unit> =
+        override suspend fun setTrackNotifications(
+            trackType: TrackType,
+            status: NotificationStatus,
+        ): AppResult<Unit> =
             error("Not used")
 
         override suspend fun setApplicationNotifications(

@@ -20,10 +20,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
-internal class EncryptedDownloadRepository(
+internal class RoomDownloadRepository(
     private val dao: DownloadDao,
     private val catalogDao: CatalogDao,
-    private val downloader: EncryptedArtifactDownloader,
+    private val downloader: ArtifactDownloader,
     private val execution: DownloadExecutionCoordinator,
     private val retention: DownloadRetentionStore,
     private val entities: DownloadEntityFactory,

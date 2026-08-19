@@ -11,8 +11,10 @@ import com.tomasrepcik.shipwing.core.database.ShipWingDatabase
 import com.tomasrepcik.shipwing.core.database.ShipWingDatabaseFactory
 import com.tomasrepcik.shipwing.core.network.AndroidNetworkPolicy
 import com.tomasrepcik.shipwing.core.network.NetworkPolicy
-import com.tomasrepcik.shipwing.core.security.EncryptedArtifactStore
-import com.tomasrepcik.shipwing.core.security.KeystoreCipher
+import com.tomasrepcik.shipwing.core.security.AndroidEncryptionKeyProvider
+import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
+import com.tomasrepcik.shipwing.core.security.DataEncryption
+import com.tomasrepcik.shipwing.core.security.EncryptionKeyProvider
 import com.tomasrepcik.shipwing.core.work.LocalCleanupWorker
 import com.tomasrepcik.shipwing.core.work.MetadataSyncWorker
 import com.tomasrepcik.shipwing.feature.accounts.data.remote.AccessTokenProvider
@@ -20,8 +22,7 @@ import com.tomasrepcik.shipwing.feature.accounts.data.local.AccountDao
 import com.tomasrepcik.shipwing.feature.accounts.data.remote.GoogleAccessTokenProvider
 import com.tomasrepcik.shipwing.feature.accounts.data.remote.GoogleTokenService
 import com.tomasrepcik.shipwing.feature.accounts.data.remote.GoogleUserInfoService
-import com.tomasrepcik.shipwing.feature.accounts.data.repository.EncryptedAccountRepository
-import com.tomasrepcik.shipwing.feature.accounts.data.repository.EncryptedCredentialStore
+import com.tomasrepcik.shipwing.feature.accounts.data.repository.RoomAccountRepository
 import com.tomasrepcik.shipwing.feature.accounts.data.repository.GoogleIdentityAuthorizationRepository
 import com.tomasrepcik.shipwing.feature.accounts.data.repository.RetrofitGoogleProfileRepository
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
@@ -51,8 +52,8 @@ import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDet
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsViewModel
 import com.tomasrepcik.shipwing.feature.downloads.data.remote.ArtifactDownloadService
 import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadDao
-import com.tomasrepcik.shipwing.feature.downloads.data.repository.EncryptedDownloadRepository
-import com.tomasrepcik.shipwing.feature.downloads.data.repository.EncryptedArtifactDownloader
+import com.tomasrepcik.shipwing.feature.downloads.data.repository.ArtifactDownloader
+import com.tomasrepcik.shipwing.feature.downloads.data.repository.RoomDownloadRepository
 import com.tomasrepcik.shipwing.feature.downloads.data.repository.DownloadEntityFactory
 import com.tomasrepcik.shipwing.feature.downloads.data.repository.DownloadExecutionCoordinator
 import com.tomasrepcik.shipwing.feature.downloads.data.repository.DownloadRetentionStore
@@ -100,7 +101,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 private val coreModule = module {
     single<DispatchersProvider> { DefaultDispatchersProvider() }
-    single { KeystoreCipher() }
+    single<EncryptionKeyProvider> { AndroidEncryptionKeyProvider() }
+    single { DataEncryption(get()) }
     single { DatabasePassphraseStore(androidContext(), get(), get()) }
     single {
         DatabaseInitialization(
@@ -120,7 +122,7 @@ private val coreModule = module {
         val dispatchers = get<DispatchersProvider>()
         CoroutineScope(SupervisorJob() + dispatchers.default)
     }
-    single { EncryptedArtifactStore(androidContext(), get()) }
+    single { ArtifactFileStore(androidContext(), get()) }
     single<NetworkPolicy> { AndroidNetworkPolicy(androidContext()) }
 }
 
@@ -154,8 +156,7 @@ private val networkModule = module {
 }
 
 private val repositoryModule = module {
-    single { EncryptedCredentialStore(get<ShipWingDatabase>().accountDao(), get()) }
-    single<AccountRepository> { EncryptedAccountRepository(get<ShipWingDatabase>().accountDao(), get(), get()) }
+    single<AccountRepository> { RoomAccountRepository(get<ShipWingDatabase>().accountDao(), get(), get()) }
     single<GoogleAuthorizationRepository> { GoogleIdentityAuthorizationRepository(androidContext()) }
     single<GoogleProfileRepository> { RetrofitGoogleProfileRepository(get()) }
     single<AccessTokenProvider> { GoogleAccessTokenProvider(androidContext(), get(), get()) }
@@ -180,7 +181,7 @@ private val repositoryModule = module {
         OfflineFirstCatalogRepository(database.catalogDao(), database.accountDao(), get(), get(), get(), get())
     }
     single<DownloadRepository> {
-        EncryptedDownloadRepository(
+        RoomDownloadRepository(
             dao = get<ShipWingDatabase>().downloadDao(),
             catalogDao = get<ShipWingDatabase>().catalogDao(),
             downloader = get(),
@@ -190,7 +191,7 @@ private val repositoryModule = module {
         )
     }
     single {
-        EncryptedArtifactDownloader(
+        ArtifactDownloader(
             service = get(),
             tokens = get(),
             artifacts = get(),
@@ -241,7 +242,7 @@ private val repositoryModule = module {
             database = get(),
             downloads = get(),
             passphraseStore = get(),
-            cipher = get(),
+            encryption = get(),
             dispatchers = get(),
         )
     }

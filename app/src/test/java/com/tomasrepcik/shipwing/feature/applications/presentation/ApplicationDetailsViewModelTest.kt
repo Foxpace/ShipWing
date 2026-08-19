@@ -5,6 +5,7 @@ import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.model.TrackType
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsAction
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsViewModel
 import com.tomasrepcik.shipwing.test.FakeCatalogRepository
@@ -93,11 +94,16 @@ class ApplicationDetailsViewModelTest {
             settings.saveNotificationsResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "disk"))
 
             // WHEN
-            sut.onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.PRODUCTION, true))
+            sut.onAction(
+                ApplicationDetailsAction.TrackNotificationChanged(
+                    TrackType.PRODUCTION,
+                    NotificationStatus.ENABLED,
+                ),
+            )
             advanceUntilIdle()
 
             // THEN
-            assertTrue(settings.savedNotifications.single()!!.production)
+            assertEquals(NotificationStatus.ENABLED, settings.savedNotifications.single()!!.production)
             assertEquals("Notification override could not be saved.", sut.state.value.userMessage)
         }
 }

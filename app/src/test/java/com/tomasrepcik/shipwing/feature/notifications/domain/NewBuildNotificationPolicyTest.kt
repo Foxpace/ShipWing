@@ -5,6 +5,7 @@ import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
 import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.feature.notifications.domain.usecase.NewBuildNotificationPolicy
 import com.tomasrepcik.shipwing.test.FakeSettingsRepository
@@ -30,7 +31,7 @@ class NewBuildNotificationPolicyTest {
         settings.notifications.value =
             AppResult.Success(
                 ApplicationNotificationPreferences(
-                    rules = NotificationPreferences(internal = true),
+                    rules = NotificationPreferences(internal = NotificationStatus.ENABLED),
                 ),
             )
 
@@ -48,7 +49,7 @@ class NewBuildNotificationPolicyTest {
         settings.notifications.value =
             AppResult.Success(
                 ApplicationNotificationPreferences(
-                    rules = NotificationPreferences(production = false),
+                    rules = NotificationPreferences(production = NotificationStatus.DISABLED),
                 ),
             )
 

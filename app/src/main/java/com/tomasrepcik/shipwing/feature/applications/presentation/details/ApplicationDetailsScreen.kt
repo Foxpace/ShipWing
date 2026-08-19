@@ -33,6 +33,8 @@ import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
+import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.BuildState
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 import com.tomasrepcik.shipwing.core.model.TrackType
@@ -106,25 +108,49 @@ private fun NotificationRules(
             Text("Use track rules specific to this application.", style = MaterialTheme.typography.bodySmall)
         }
         Switch(
-            checked = notifications.usesOverride,
+            checked = notifications.override == NotificationOverride.CUSTOM,
             onCheckedChange = { enabled ->
-                onAction(ApplicationDetailsAction.NotificationOverrideChanged(enabled))
+                onAction(
+                    ApplicationDetailsAction.NotificationOverrideChanged(
+                        if (enabled) NotificationOverride.CUSTOM else NotificationOverride.INHERIT_GLOBAL,
+                    ),
+                )
             },
         )
     }
-    if (notifications.usesOverride) {
+    if (notifications.override == NotificationOverride.CUSTOM) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            NotificationRuleSwitch("Internal", notifications.rules.internal) { enabled ->
-                onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.INTERNAL, enabled))
+            NotificationRuleSwitch("Internal", notifications.rules.internal.isEnabled) { enabled ->
+                onAction(
+                    ApplicationDetailsAction.TrackNotificationChanged(
+                        TrackType.INTERNAL,
+                        NotificationStatus.from(enabled),
+                    ),
+                )
             }
-            NotificationRuleSwitch("Closed", notifications.rules.closed) { enabled ->
-                onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.CLOSED, enabled))
+            NotificationRuleSwitch("Closed", notifications.rules.closed.isEnabled) { enabled ->
+                onAction(
+                    ApplicationDetailsAction.TrackNotificationChanged(
+                        TrackType.CLOSED,
+                        NotificationStatus.from(enabled),
+                    ),
+                )
             }
-            NotificationRuleSwitch("Open", notifications.rules.open) { enabled ->
-                onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.OPEN, enabled))
+            NotificationRuleSwitch("Open", notifications.rules.open.isEnabled) { enabled ->
+                onAction(
+                    ApplicationDetailsAction.TrackNotificationChanged(
+                        TrackType.OPEN,
+                        NotificationStatus.from(enabled),
+                    ),
+                )
             }
-            NotificationRuleSwitch("Production", notifications.rules.production) { enabled ->
-                onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.PRODUCTION, enabled))
+            NotificationRuleSwitch("Production", notifications.rules.production.isEnabled) { enabled ->
+                onAction(
+                    ApplicationDetailsAction.TrackNotificationChanged(
+                        TrackType.PRODUCTION,
+                        NotificationStatus.from(enabled),
+                    ),
+                )
             }
         }
     }
