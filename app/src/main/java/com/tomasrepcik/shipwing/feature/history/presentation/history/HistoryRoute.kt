@@ -11,5 +11,5 @@ fun HistoryRoute() {
     val viewModel: HistoryViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.onAction(HistoryAction.Started) }
-    HistoryScreen(state, viewModel::onAction)
+    HistoryScreen(state)
 }

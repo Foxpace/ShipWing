@@ -9,7 +9,7 @@ import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.InstallationHistory
 import com.tomasrepcik.shipwing.feature.history.data.local.HistoryDao
 import com.tomasrepcik.shipwing.feature.history.data.local.HistoryEntity
-import com.tomasrepcik.shipwing.feature.history.data.mapper.toDomain
+import com.tomasrepcik.shipwing.feature.history.data.local.toDomain
 import com.tomasrepcik.shipwing.feature.history.domain.repository.HistoryRepository
 import com.tomasrepcik.shipwing.feature.history.domain.repository.InstallationAttempt
 import java.time.Clock
