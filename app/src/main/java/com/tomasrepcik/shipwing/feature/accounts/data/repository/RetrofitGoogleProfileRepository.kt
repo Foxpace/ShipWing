@@ -11,22 +11,22 @@ import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleProfile
 class RetrofitGoogleProfileRepository(
     private val service: GoogleUserInfoService,
 ) : GoogleProfileRepository {
-    override suspend fun email(accessToken: String): AppResult<String> = suspendAppResultOf(::profileError) {
-        service.userInfo("Bearer $accessToken").email
-            ?.takeIf(String::isNotBlank)
-            ?: throw MissingGoogleEmailException()
-    }
-
-    private fun profileError(throwable: Throwable): AppError =
-        if (throwable is MissingGoogleEmailException) {
-            AppError(
-                code = AppErrorCode.VALIDATION,
-                diagnosticMessage = "Google userinfo response did not contain an email address",
-                cause = throwable,
-            )
-        } else {
-            throwable.toNetworkError("Google account profile lookup")
+    override suspend fun email(accessToken: String): AppResult<String> {
+        val response = suspendAppResultOf(
+            { throwable -> throwable.toNetworkError("Google account profile lookup") },
+        ) {
+            service.userInfo("Bearer $accessToken")
         }
-
-    private class MissingGoogleEmailException : IllegalStateException("Google email unavailable")
+        return when (response) {
+            is AppResult.Failure -> response
+            is AppResult.Success -> response.value.email?.takeIf(String::isNotBlank)
+                ?.let { email -> AppResult.Success(email) }
+                ?: AppResult.Failure(
+                    AppError(
+                        code = AppErrorCode.VALIDATION,
+                        diagnosticMessage = "Google userinfo response did not contain an email address",
+                    ),
+                )
+        }
+    }
 }

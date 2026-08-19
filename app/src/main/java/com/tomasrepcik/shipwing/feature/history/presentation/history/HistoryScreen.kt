@@ -31,33 +31,50 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-@Suppress("UnusedParameter")
-fun HistoryScreen(state: HistoryUiState, onAction: (HistoryAction) -> Unit, modifier: Modifier = Modifier) {
+fun HistoryScreen(state: HistoryUiState, modifier: Modifier = Modifier) {
     Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("History") }) }) { padding ->
         when {
-            state.isLoading -> LoadingState(Modifier.padding(padding))
-            state.entries.isEmpty() -> EmptyState(
-                title = "No installation history",
-                message = state.userMessage ?: "Completed, failed, and cancelled attempts appear here.",
-                modifier = Modifier.padding(padding),
-            )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.entries, key = InstallationHistory::id) { entry ->
-                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(entry.applicationName, style = MaterialTheme.typography.titleMedium)
-                            Text("${entry.action.name.lowercase()} • ${entry.result.name.lowercase()}")
-                            Text("${entry.track} • version ${entry.versionCode}")
-                            Text(HISTORY_TIME_FORMAT.format(entry.timestamp.atZone(ZoneId.systemDefault())))
-                            entry.safeDiagnostic?.let { diagnostic ->
-                                Text(diagnostic, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
+            state.isLoading -> HistoryLoadingState(Modifier.padding(padding))
+            state.entries.isEmpty() -> HistoryEmptyState(state.userMessage, Modifier.padding(padding))
+            else -> HistoryEntries(state.entries, Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
+private fun HistoryLoadingState(modifier: Modifier) {
+    LoadingState(modifier)
+}
+
+@Composable
+private fun HistoryEmptyState(userMessage: String?, modifier: Modifier) {
+    EmptyState(
+        title = "No installation history",
+        message = userMessage ?: "Completed, failed, and cancelled attempts appear here.",
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun HistoryEntries(entries: List<InstallationHistory>, modifier: Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(entries, key = InstallationHistory::id) { entry -> HistoryEntryCard(entry) }
+    }
+}
+
+@Composable
+private fun HistoryEntryCard(entry: InstallationHistory) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(entry.applicationName, style = MaterialTheme.typography.titleMedium)
+            Text("${entry.action.name.lowercase()} • ${entry.result.name.lowercase()}")
+            Text("${entry.track} • version ${entry.versionCode}")
+            Text(HISTORY_TIME_FORMAT.format(entry.timestamp.atZone(ZoneId.systemDefault())))
+            entry.safeDiagnostic?.let { diagnostic ->
+                Text(diagnostic, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -89,7 +106,6 @@ private fun HistoryPreview() {
                     ),
                 ),
             ),
-            onAction = {},
         )
     }
 }

@@ -8,8 +8,18 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-@Suppress("TooManyFunctions")
-interface CatalogDao {
+interface CatalogDao : ApplicationCatalogDao, ReleaseCatalogDao {
+    @Transaction
+    suspend fun replaceAccountCatalog(
+        applications: List<ApplicationEntity>,
+        releases: List<ReleaseEntity>,
+    ) {
+        upsertApplications(applications)
+        upsertReleases(releases)
+    }
+}
+
+interface ApplicationCatalogDao {
     @Query(
         """
         SELECT applications.* FROM applications
@@ -19,6 +29,34 @@ interface CatalogDao {
     )
     fun observeApplications(): Flow<List<ApplicationEntity>>
 
+    @Query("SELECT COUNT(*) FROM applications WHERE accountId = :accountId AND baselineEstablished = 1")
+    suspend fun establishedBaselineCount(accountId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApplications(applications: List<ApplicationEntity>)
+
+    @Query(
+        "UPDATE applications SET isFavorite = NOT isFavorite " +
+            "WHERE accountId = :accountId AND packageName = :packageName",
+    )
+    suspend fun toggleFavorite(accountId: String, packageName: String)
+
+    @Query(
+        """
+        UPDATE applications SET installedVersionCode = :versionCode
+        WHERE accountId = :accountId AND packageName = :packageName
+        """,
+    )
+    suspend fun markInstalled(accountId: String, packageName: String, versionCode: Long)
+
+    @Query("SELECT * FROM applications WHERE accountId = :accountId AND packageName = :packageName")
+    suspend fun application(accountId: String, packageName: String): ApplicationEntity?
+
+    @Query("DELETE FROM applications")
+    suspend fun deleteAll()
+}
+
+interface ReleaseCatalogDao {
     @Query(
         """
         SELECT * FROM releases WHERE accountId = :accountId AND packageName = :packageName
@@ -51,46 +89,54 @@ interface CatalogDao {
     @Query("SELECT * FROM releases WHERE accountId = :accountId")
     suspend fun releases(accountId: String): List<ReleaseEntity>
 
-    @Query("SELECT COUNT(*) FROM applications WHERE accountId = :accountId AND baselineEstablished = 1")
-    suspend fun establishedBaselineCount(accountId: String): Int
-
     @Query(
         """
-        UPDATE releases SET artifactManifest = :manifest, compatibilityState = :state,
-        compatibilityExplanation = :explanation, certificateSha256Hash = :certificateSha256Hash
+        UPDATE releases SET artifactManifest = :manifest, certificateSha256Hash = :certificateSha256Hash
         WHERE accountId = :accountId AND packageName = :packageName AND versionCode = :versionCode
         """,
     )
-    @Suppress("LongParameterList")
-    suspend fun updateArtifacts(
+    suspend fun updateArtifactLocation(
         accountId: String,
         packageName: String,
         versionCode: Long,
         manifest: String?,
-        state: String,
-        explanation: String?,
         certificateSha256Hash: String?,
     )
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertApplications(applications: List<ApplicationEntity>)
+    @Query(
+        """
+        UPDATE releases SET compatibilityState = :state, compatibilityExplanation = :explanation
+        WHERE accountId = :accountId AND packageName = :packageName AND versionCode = :versionCode
+        """,
+    )
+    suspend fun updateArtifactState(
+        accountId: String,
+        packageName: String,
+        versionCode: Long,
+        state: String,
+        explanation: String?,
+    )
+
+    @Transaction
+    suspend fun updateArtifacts(update: ArtifactPersistenceUpdate) {
+        updateArtifactLocation(
+            update.accountId,
+            update.packageName,
+            update.versionCode,
+            update.manifest,
+            update.certificateSha256Hash,
+        )
+        updateArtifactState(
+            update.accountId,
+            update.packageName,
+            update.versionCode,
+            update.state,
+            update.explanation,
+        )
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReleases(releases: List<ReleaseEntity>)
-
-    @Query(
-        "UPDATE applications SET isFavorite = NOT isFavorite " +
-            "WHERE accountId = :accountId AND packageName = :packageName",
-    )
-    suspend fun toggleFavorite(accountId: String, packageName: String)
-
-    @Query(
-        """
-        UPDATE applications SET installedVersionCode = :versionCode
-        WHERE accountId = :accountId AND packageName = :packageName
-        """,
-    )
-    suspend fun markInstalled(accountId: String, packageName: String, versionCode: Long)
 
     @Query(
         """
@@ -115,18 +161,14 @@ interface CatalogDao {
         explanation: String?,
     )
 
-    @Query("SELECT * FROM applications WHERE accountId = :accountId AND packageName = :packageName")
-    suspend fun application(accountId: String, packageName: String): ApplicationEntity?
-
-    @Transaction
-    suspend fun replaceAccountCatalog(
-        applications: List<ApplicationEntity>,
-        releases: List<ReleaseEntity>,
-    ) {
-        upsertApplications(applications)
-        upsertReleases(releases)
-    }
-
-    @Query("DELETE FROM applications")
-    suspend fun deleteAll()
 }
+
+data class ArtifactPersistenceUpdate(
+    val accountId: String,
+    val packageName: String,
+    val versionCode: Long,
+    val manifest: String?,
+    val state: String,
+    val explanation: String?,
+    val certificateSha256Hash: String?,
+)

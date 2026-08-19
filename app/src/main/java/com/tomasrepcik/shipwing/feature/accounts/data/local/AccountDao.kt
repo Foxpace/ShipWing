@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -22,6 +23,18 @@ interface AccountDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(account: AccountEntity)
+
+    @Transaction
+    suspend fun reconnect(candidate: AccountEntity): AccountEntity {
+        val existing = accountByIdentity(candidate.type, candidate.email)
+        val account = candidate.copy(
+            id = existing?.id ?: candidate.id,
+            label = existing?.label ?: candidate.label,
+            lastSyncedAtEpochMillis = existing?.lastSyncedAtEpochMillis,
+        )
+        upsert(account)
+        return account
+    }
 
     @Query("UPDATE accounts SET label = :label WHERE id = :id")
     suspend fun updateLabel(id: String, label: String)

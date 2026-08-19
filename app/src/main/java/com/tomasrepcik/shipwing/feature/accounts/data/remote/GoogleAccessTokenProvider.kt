@@ -23,7 +23,9 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
-import org.json.JSONObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 interface AccessTokenProvider {
     suspend fun token(accountId: AccountId): AppResult<String>
@@ -90,19 +92,16 @@ class GoogleAccessTokenProvider(
 
     private fun createAssertion(credential: AccountCredential.ServiceAccount): String {
         val now = clock.instant().epochSecond
-        val header = JSONObject()
-            .put("alg", "RS256")
-            .put("typ", "JWT")
-            .toString()
-            .encoded()
-        val claims = JSONObject()
-            .put("iss", credential.email)
-            .put("scope", SCOPES)
-            .put("aud", credential.tokenUri)
-            .put("iat", now)
-            .put("exp", now + ASSERTION_LIFETIME_SECONDS)
-            .toString()
-            .encoded()
+        val header = Json.encodeToString(ServiceAccountJwtHeader()).encoded()
+        val claims = Json.encodeToString(
+            ServiceAccountJwtClaims(
+                issuer = credential.email,
+                scope = SCOPES,
+                audience = credential.tokenUri,
+                issuedAt = now,
+                expiresAt = now + ASSERTION_LIFETIME_SECONDS,
+            ),
+        ).encoded()
         val unsigned = "$header.$claims"
         val signature = Signature.getInstance("SHA256withRSA")
         signature.initSign(privateKey(credential.privateKeyPem))
@@ -144,3 +143,18 @@ class GoogleAccessTokenProvider(
         )
     }
 }
+
+@Serializable
+private data class ServiceAccountJwtHeader(
+    @SerialName("alg") val algorithm: String = "RS256",
+    @SerialName("typ") val type: String = "JWT",
+)
+
+@Serializable
+private data class ServiceAccountJwtClaims(
+    @SerialName("iss") val issuer: String,
+    val scope: String,
+    @SerialName("aud") val audience: String,
+    @SerialName("iat") val issuedAt: Long,
+    @SerialName("exp") val expiresAt: Long,
+)

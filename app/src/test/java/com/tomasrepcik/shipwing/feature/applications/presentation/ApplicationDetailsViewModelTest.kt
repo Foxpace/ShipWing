@@ -39,46 +39,46 @@ class ApplicationDetailsViewModelTest {
     )
 
     @Test
-    fun `given cached releases and application when started then the SUT combines all sources`() =
+    fun `Given cached releases and application when started then the SUT combines all sources`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
 
-            // When
+            // WHEN
             sut.onAction(ApplicationDetailsAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(listOf(TestFixtures.build()), sut.state.value.releases)
             assertEquals(40L, sut.state.value.installedVersionCode)
         }
 
     @Test
-    fun `given a nonnumeric version when lookup is requested then the SUT explains the validation error`() =
+    fun `Given a nonnumeric version when lookup is requested then the SUT explains the validation error`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             sut.onAction(ApplicationDetailsAction.VersionLookupChanged("forty-two"))
 
-            // When
+            // WHEN
             sut.onAction(ApplicationDetailsAction.LookupClicked)
 
-            // Then
+            // THEN
             assertEquals("Enter a numeric version code.", sut.state.value.lookupMessage)
             assertTrue(catalog.lookups.isEmpty())
         }
 
     @Test
-    fun `given a missing numeric version when lookup completes then the SUT reports it unavailable`() =
+    fun `Given a missing numeric version when lookup completes then the SUT reports it unavailable`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             catalog.lookupResult = AppResult.Success(null)
             sut.onAction(ApplicationDetailsAction.VersionLookupChanged("99"))
 
-            // When
+            // WHEN
             sut.onAction(ApplicationDetailsAction.LookupClicked)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertEquals(listOf(99L), catalog.lookups)
             assertEquals(
                 "Version 99 is unavailable from Google Play and the local cache.",
@@ -87,16 +87,16 @@ class ApplicationDetailsViewModelTest {
         }
 
     @Test
-    fun `given notification persistence fails when a track changes then the SUT shows a stable message`() =
+    fun `Given notification persistence fails when a track changes then the SUT shows a stable message`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             settings.saveNotificationsResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "disk"))
 
-            // When
+            // WHEN
             sut.onAction(ApplicationDetailsAction.TrackNotificationChanged(TrackType.PRODUCTION, true))
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertTrue(settings.savedNotifications.single()!!.production)
             assertEquals("Notification override could not be saved.", sut.state.value.userMessage)
         }

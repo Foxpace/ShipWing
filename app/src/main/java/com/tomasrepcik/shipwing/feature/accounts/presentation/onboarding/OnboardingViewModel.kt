@@ -26,13 +26,16 @@ class OnboardingViewModel(
 
     fun onAction(action: OnboardingAction) {
         when (action) {
-            is OnboardingAction.JsonChanged -> _state.update { state ->
+            is OnboardingAction.ServiceAccountJsonChanged -> _state.update { state ->
                 state.copy(serviceAccountJson = action.value, error = null, userMessage = null)
             }
-            is OnboardingAction.JsonLoaded -> _state.update { state -> state.copy(serviceAccountJson = action.value) }
-            OnboardingAction.PickJsonClicked -> sendEffect(OnboardingEffect.PickJsonFile)
-            OnboardingAction.ImportClicked -> importServiceAccount()
-            OnboardingAction.GoogleAccountClicked -> startGoogleAuthorization()
+            is OnboardingAction.ServiceAccountFileLoaded -> _state.update { state ->
+                state.copy(serviceAccountJson = action.value)
+            }
+            OnboardingAction.ServiceAccountFilePickerClicked ->
+                sendEffect(OnboardingEffect.OpenServiceAccountFilePicker)
+            OnboardingAction.ImportServiceAccountClicked -> importServiceAccount()
+            OnboardingAction.ConnectGoogleAccountClicked -> startGoogleAuthorization()
             is OnboardingAction.GoogleAuthorizationSucceeded -> saveGoogleAccount(action)
             is OnboardingAction.GoogleAuthorizationFailed -> _state.update { state ->
                 state.copy(isSaving = false, userMessage = action.message)
@@ -57,7 +60,7 @@ class OnboardingViewModel(
     private fun startGoogleAuthorization() {
         if (_state.value.isSaving) return
         _state.update { state -> state.copy(isSaving = true, error = null, userMessage = null) }
-        sendEffect(OnboardingEffect.StartGoogleOAuth)
+        sendEffect(OnboardingEffect.RequestGoogleAuthorization)
     }
 
     private fun saveGoogleAccount(action: OnboardingAction.GoogleAuthorizationSucceeded) {

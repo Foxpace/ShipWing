@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.AuthorizationClient
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
@@ -29,84 +31,129 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import org.koin.androidx.compose.koinViewModel
 
-@Suppress("CognitiveComplexMethod", "CyclomaticComplexMethod")
 @Composable
 fun OnboardingRoute(
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val activity = checkNotNull(LocalActivity.current)
     val viewModel: OnboardingViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val authorizationClient = remember(activity) { Identity.getAuthorizationClient(activity) }
-
-    fun submitAuthorization(result: AuthorizationResult) {
-        val accessToken = result.accessToken
-        if (accessToken.isNullOrBlank()) {
-            viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(MISSING_TOKEN_MESSAGE))
-        } else {
-            viewModel.onAction(OnboardingAction.GoogleAuthorizationSucceeded(accessToken))
-        }
+    val systemCallbacks = OnboardingSystemCallbacks(
+        openServiceAccountFilePicker = rememberServiceAccountPicker(viewModel),
+        requestGoogleAuthorization = rememberGoogleAuthorization(viewModel),
+        navigateBack = rememberOnboardingNavigation(onBack),
+        showMessage = snackbarHostState::showSnackbar,
+    )
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect(systemCallbacks::handle)
     }
+    OnboardingScreen(state, viewModel::onAction)
+}
 
+@Composable
+private fun rememberGoogleAuthorization(viewModel: OnboardingViewModel): suspend () -> Unit {
+    val activity = checkNotNull(LocalActivity.current)
+    val authorizationClient = remember(activity) { Identity.getAuthorizationClient(activity) }
     val authorizationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { activityResult ->
-        val data = activityResult.data
-        if (data == null) {
-            viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(CANCELLED_MESSAGE))
-        } else {
-            runCatching { authorizationClient.getAuthorizationResultFromIntent(data) }
-                .onSuccess(::submitAuthorization)
-                .onFailure { throwable ->
-                    viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(throwable.authorizationMessage()))
-                }
-        }
+        handleAuthorizationIntent(activityResult.data, authorizationClient, viewModel)
     }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { onBack() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    return {
+        requestGoogleAuthorization(authorizationClient, authorizationLauncher::launch, viewModel)
+    }
+}
+
+private fun handleAuthorizationIntent(
+    data: Intent?,
+    client: AuthorizationClient,
+    viewModel: OnboardingViewModel,
+) {
+    if (data == null) {
+        viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(CANCELLED_MESSAGE))
+        return
+    }
+    runCatching { client.getAuthorizationResultFromIntent(data) }
+        .onSuccess(viewModel::submitAuthorization)
+        .onFailure { throwable ->
+            viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(throwable.authorizationMessage()))
+        }
+}
+
+private suspend fun requestGoogleAuthorization(
+    client: AuthorizationClient,
+    launchResolution: (IntentSenderRequest) -> Unit,
+    viewModel: OnboardingViewModel,
+) {
+    try {
+        val result = client.authorize(googleAuthorizationRequest()).await()
+        val resolution = result.pendingIntent
+        if (result.hasResolution() && resolution != null) {
+            launchResolution(IntentSenderRequest.Builder(resolution).build())
+        } else {
+            viewModel.submitAuthorization(result)
+        }
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: ApiException) {
+        viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(exception.authorizationMessage()))
+    }
+}
+
+private fun OnboardingViewModel.submitAuthorization(result: AuthorizationResult) {
+    val accessToken = result.accessToken
+    val action = if (accessToken.isNullOrBlank()) {
+        OnboardingAction.GoogleAuthorizationFailed(MISSING_TOKEN_MESSAGE)
+    } else {
+        OnboardingAction.GoogleAuthorizationSucceeded(accessToken)
+    }
+    onAction(action)
+}
+
+@Composable
+private fun rememberServiceAccountPicker(viewModel: OnboardingViewModel): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val stream = context.contentResolver.openInputStream(uri)
         val json = stream?.bufferedReader()?.use { reader -> reader.readText() }
-        if (json != null) viewModel.onAction(OnboardingAction.JsonLoaded(json))
+        if (json != null) viewModel.onAction(OnboardingAction.ServiceAccountFileLoaded(json))
     }
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                OnboardingEffect.PickJsonFile -> picker.launch("application/json")
-                OnboardingEffect.StartGoogleOAuth -> try {
-                    val result = authorizationClient.authorize(googleAuthorizationRequest()).await()
-                    val resolution = result.pendingIntent
-                    if (result.hasResolution() && resolution != null) {
-                        authorizationLauncher.launch(IntentSenderRequest.Builder(resolution).build())
-                    } else {
-                        submitAuthorization(result)
-                    }
-                } catch (exception: CancellationException) {
-                    throw exception
-                } catch (exception: ApiException) {
-                    viewModel.onAction(
-                        OnboardingAction.GoogleAuthorizationFailed(exception.authorizationMessage()),
-                    )
-                }
-                OnboardingEffect.NavigateBack -> {
-                    val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                        PackageManager.PERMISSION_GRANTED
-                    if (needsPermission) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        onBack()
-                    }
-                }
-                is OnboardingEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-            }
+    return { launcher.launch("application/json") }
+}
+
+@Composable
+private fun rememberOnboardingNavigation(onBack: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { onBack() }
+    return {
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onBack()
         }
     }
-    OnboardingScreen(state, viewModel::onAction)
+}
+
+private data class OnboardingSystemCallbacks(
+    val openServiceAccountFilePicker: () -> Unit,
+    val requestGoogleAuthorization: suspend () -> Unit,
+    val navigateBack: () -> Unit,
+    val showMessage: suspend (String) -> Unit,
+) {
+    suspend fun handle(effect: OnboardingEffect) {
+        when (effect) {
+            OnboardingEffect.OpenServiceAccountFilePicker -> openServiceAccountFilePicker()
+            OnboardingEffect.RequestGoogleAuthorization -> requestGoogleAuthorization()
+            OnboardingEffect.NavigateBack -> navigateBack()
+            is OnboardingEffect.ShowMessage -> showMessage(effect.message)
+        }
+    }
 }
 
 private fun googleAuthorizationRequest(): AuthorizationRequest = AuthorizationRequest.builder()

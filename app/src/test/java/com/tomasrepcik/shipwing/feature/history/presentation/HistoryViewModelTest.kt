@@ -23,34 +23,34 @@ class HistoryViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `given installation history when started then the SUT renders entries`() =
+    fun `Given installation history when started then the SUT renders entries`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             val repository = FakeHistoryRepository()
             val sut = HistoryViewModel(repository)
 
-            // When
+            // WHEN
             sut.onAction(HistoryAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(listOf(TestFixtures.history()), sut.state.value.entries)
         }
 
     @Test
-    fun `given a storage failure when started then the SUT exposes diagnostic and stable user errors`() =
+    fun `Given a storage failure when started then the SUT exposes diagnostic and stable user errors`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             val error = AppError(AppErrorCode.STORAGE, "database unavailable")
             val repository = FakeHistoryRepository(AppResult.Failure(error))
             val sut = HistoryViewModel(repository)
 
-            // When
+            // WHEN
             sut.onAction(HistoryAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertEquals(error, sut.state.value.error)
             assertNotNull(sut.state.value.userMessage)
         }

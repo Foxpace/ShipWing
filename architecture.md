@@ -22,6 +22,16 @@ Compose UI -> ViewModel -> use case (when useful) -> repository interface
 
 ViewModels may call repositories directly for small operations. Add a use case when work combines repositories, contains reusable business policy, or would otherwise put domain logic in the ViewModel. Do not add pass-through use cases solely to satisfy a diagram.
 
+### Workflow ownership
+
+Repositories own data access and source-of-truth coordination. They must not become the home for an entire user or system workflow merely because the workflow reads or writes repository data.
+
+- Put multi-step flows such as download, verification, install/uninstall, notification processing, and account connection in focused use cases.
+- Name each use case after the goal it completes. A reader should be able to follow the workflow from the use-case names without opening a large repository implementation.
+- Keep platform operations behind narrow injected interfaces. Use cases coordinate those operations and repositories without depending on Android callbacks or transport types.
+- Model lifecycle and platform inputs as explicit typed events. Activities, workers, receivers, and notification entry points translate callbacks into those events and dispatch them to the owning use case.
+- Keep small repository reads, writes, and settings updates direct. Do not replace them with pass-through use cases.
+
 ## Package structure
 
 Use feature-first packages under `com.tomasrepcik.shipwing`:
@@ -55,6 +65,13 @@ feature/
 ```
 
 Only create directories containing code. Keep feature-private models in the feature. Move code to `core` only when it has a real cross-feature consumer.
+
+Files and packages follow one reason to change:
+
+- Do not create catch-all files such as `Models.kt`, `Utils.kt`, or a feature file containing interfaces, models, policy, and implementation together.
+- Group a small set of closely related models in one file. Separate account, appearance, notification, storage, and other cross-cutting concerns even when all are shared.
+- Put an interface and its implementation in separate files when callers can depend on the interface without the implementation.
+- Extract code to a new file or module when it has its own vocabulary, policy, dependencies, or tests. File size alone is not the deciding factor.
 
 ## Unified result and error contract
 
@@ -93,6 +110,8 @@ enum class AppErrorCode {
 - `diagnosticMessage`, `cause`, and `context` are diagnostic and must not be displayed directly.
 - Diagnostic context must never contain credentials, tokens, personal data, or request/response bodies.
 - Translate expected infrastructure failures at the data/repository boundary and preserve safe causes.
+- Do not define custom exception classes merely to carry an expected failure between application methods. Return `AppResult.Failure` and retain the original platform or library exception as `AppError.cause` when safe.
+- Limit `try` blocks to the smallest operation whose exception is being translated. Keep unrelated preparation and result handling outside the block so the mapped failure stays precise.
 - Programming defects may throw. Always rethrow `CancellationException`.
 
 ## Screen MVI contract
@@ -124,6 +143,8 @@ sealed interface ExampleEffect {
 - `Effect` is only for navigation, external actions, and transient messages.
 - Events that must survive recreation belong in state.
 - Keep diagnostic errors separate from stable user-facing messages.
+- Name actions after the exact input or fact, such as `ServiceAccountJsonChanged` or `GoogleAuthorizationSucceeded`. Avoid ambiguous names such as `JsonChanged`, `Content`, `Request`, or `LoadData`.
+- Name effects after the system callback or destination they request, such as `OpenServiceAccountFilePicker` or `NavigateToDownloads`. The name must say which external system action the route performs.
 
 ## One state per ViewModel
 
@@ -168,6 +189,13 @@ Split each stateful destination into:
 
 Use `collectAsStateWithLifecycle()`. Never pass ViewModels into reusable child Composables. Navigation callbacks stay at the route/app boundary. Use `remember` only for ephemeral UI details. Provide previews for meaningful loading, empty, content, and error states.
 
+Keep screen functions readable without hiding meaning behind generic `Content` functions:
+
+- Give loading, empty, error, and populated states their own named Composables when their layouts or behavior differ.
+- Extract reusable or independently meaningful UI elements such as cards, filters, and form sections into a feature-local `components` package.
+- Keep tiny single-use layout fragments near the screen. Do not create a Composable solely to reduce line count.
+- Remove parameters that a Composable does not use. Split route wiring, screen layout, and feature components before suppressing complexity or parameter-count rules.
+
 ## Repositories
 
 Repository interfaces live in `domain/repository`; implementations live in `data/repository`.
@@ -184,6 +212,7 @@ interface ShipmentRepository {
 - Use `Flow<AppResult<T>>` for observable data and `suspend` functions returning `AppResult<T>` for one-shot work.
 - Keep caching and local/remote coordination inside implementations.
 - Map DTOs/entities to domain models at the data boundary.
+- Keep mapping beside the representation it converts. A DTO/entity may expose a focused conversion, or a named mapper may live beside those models when the conversion needs dependencies or combines several inputs. Do not bury mapping in repository workflow methods.
 - Expected operational Flow failures emit `AppResult.Failure` rather than terminating the stream.
 - ViewModels must not access Retrofit services, DAOs, preferences, or files directly.
 - Inject dispatchers for blocking work and make functions main-safe.
@@ -195,6 +224,7 @@ Retrofit is required for all Google API communication.
 - Define Retrofit services and DTOs in `data/remote`.
 - Use `suspend` service functions and map transport/HTTP/parsing failures in remote data sources or repositories.
 - Keep account authorization in an injected authentication component or interceptor; never hard-code credentials or use global mutable tokens.
+- Attach access tokens at the HTTP client or interceptor seam. Individual remote data-source methods must not repeat token lookup and `Bearer` header construction.
 - Configure timeouts and retry policy centrally. Retry only idempotent requests and respect cancellation and server backoff.
 - Never log authorization headers, tokens, service-account keys, response bodies, or sensitive query data.
 - Map failures into `AppError` while retaining safe status/cause information.
@@ -230,6 +260,13 @@ Android Keystore stores cryptographic keys, not arbitrary passwords or credentia
 - Use a fresh random nonce and versioned envelope for every encryption.
 - Keep decrypted secrets in memory only as long as needed and clear mutable buffers where practical.
 
+### Representation and serialization
+
+- A model that is persisted or transported as JSON owns its schema and encode/decode behavior, either in the model file or in a dedicated codec beside it.
+- Use `kotlinx.serialization` and `@Serializable` data classes for application-owned JSON. Do not hand-build or parse `JSONObject` payloads in repositories.
+- Keep vendor DTO serialization in the remote data package and stored-record serialization in the local data package. Domain models must not depend on Retrofit, Room, or Android APIs.
+- Use `copy` for straightforward immutable data-class updates. Add a named transformation only when it enforces a rule or derives more than a field replacement.
+
 ### Binary artifacts
 
 - Encrypt cached APKs and other binaries with AES-256-GCM in app-private storage.
@@ -237,6 +274,9 @@ Android Keystore stores cryptographic keys, not arbitrary passwords or credentia
 - Authenticate account ID, package name, version code, and expected digest as associated data.
 - Stream decryption directly into verification and PackageInstaller without plaintext temporary files.
 - Treat tag, digest, or metadata mismatch as corruption and delete the artifact.
+- Address artifacts through a typed stable key, not a caller-supplied file name. The storage module derives the file location and authenticated metadata from the key.
+- Use a domain key for singleton artifacts and a UUID-backed key for collections of artifacts. Return `StoredArtifact` metadata from key-based lookup, write, and open operations.
+- Keep file layout, header encoding, and encryption streams in separate internal modules. `EncryptedArtifactStore` coordinates them through a small key-based interface.
 
 Missing or invalidated Keystore keys fail closed with `AppErrorCode.STORAGE`; never silently recreate them over existing encrypted data. Account removal deletes its records and files. Erase-all closes/deletes Room, encrypted files, the wrapped passphrase, and Keystore keys.
 
@@ -254,7 +294,25 @@ Missing or invalidated Keystore keys fail closed with `AppErrorCode.STORAGE`; ne
 - Preserve `AppError` only when needed for diagnostics or retry decisions and keep user text separate.
 - Map `AppError.code` to stable user-facing messages; never show raw exceptions.
 - Ensure repeated actions cannot start unintended duplicate jobs.
+- Prefer database uniqueness, transactions, queue ownership, and idempotent operations over process-local mutexes. Add a mutex only when the invariant cannot be enforced by the owning persistence or queue module, and document that invariant beside the lock.
 - Let structured concurrency propagate cancellation and collect long-lived repository streams once per lifecycle.
+
+## Policy strategies
+
+When a policy consists of independent checks that can vary or grow, model each check as a focused strategy and keep ordering and aggregation in one coordinator. APK verification follows this rule: package identity, version, required splits, device compatibility, digest, and signing checks are separate verifier strategies applied by the APK-set verification use case. Each strategy returns the shared `AppResult` contract and must be testable without running the full installation flow.
+
+## Android entry points
+
+`Activity`, `Application`, `Worker`, and `BroadcastReceiver` classes are platform adapters and composition entry points. They may inject the dependencies needed to receive biometric, notification, lifecycle, and work callbacks, but they do not implement those workflows.
+
+- Keep `MainActivity` responsible for window/Compose hosting and forwarding platform events.
+- Put biometric policy, privacy-lock coordination, notification target parsing, and background-work scheduling in focused collaborators or use cases.
+- Entry points translate Android callback data into typed application events, invoke the collaborator, and render or forward the returned state.
+- Do not keep business state machines, persistence coordination, or notification/install implementations in an Activity or receiver.
+
+## Preferences outside Room
+
+Room remains the source of truth for application settings and feature data. Use Preferences DataStore instead of `SharedPreferences` for the small bootstrapping records that must live outside the encrypted database, such as the versioned SQLCipher passphrase envelope. Keep these records typed and expose them through an injected store. Never use DataStore as a second source of truth for settings already owned by Room.
 
 ## Testing requirements
 
@@ -276,3 +334,5 @@ For a screen named `Shipments`, use:
 - `ShipmentsScreen.kt`: stateless UI and previews
 
 Name repository implementations by behavior, such as `OfflineFirstShipmentRepository`. Avoid vague names such as `Manager`, `Helper`, `Utils`, and `Impl`.
+
+Names must state the domain action or constraint they represent. Avoid generic members such as `request`, `process`, `content`, `safeFile`, or `dataSource` when a more specific name can say what is requested, processed, rendered, validated, or loaded. Prefer explicit local values over dense chained boolean expressions when they expose the rule being applied.
