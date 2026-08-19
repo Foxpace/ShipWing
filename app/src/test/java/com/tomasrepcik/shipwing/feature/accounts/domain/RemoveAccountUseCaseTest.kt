@@ -20,34 +20,51 @@ import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepo
 import com.tomasrepcik.shipwing.feature.history.domain.repository.HistoryRepository
 import com.tomasrepcik.shipwing.feature.history.domain.repository.InstallationAttempt
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SettingsRepository
+import com.tomasrepcik.shipwing.test.TestFixtures
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 
 class RemoveAccountUseCaseTest {
-    @Test
-    fun googleRemovalRevokesAuthorizationBeforeDeletingLocalData() = runTest {
-        val calls = mutableListOf<String>()
-        val useCase = RemoveAccountUseCase(
+    private val calls = mutableListOf<String>()
+    private lateinit var sut: RemoveAccountUseCase
+
+    @Before
+    fun setUp() {
+        calls.clear()
+        sut = RemoveAccountUseCase(
             accounts = FakeAccounts(calls),
             downloads = FakeDownloads(calls),
             history = FakeHistory(calls),
             settings = FakeSettings(calls),
-            authorization = object : GoogleAuthorizationRepository {
-                override suspend fun revoke(email: String): AppResult<Unit> {
-                    assertEquals("qa@example.com", email)
-                    calls += "revoke"
-                    return AppResult.Success(Unit)
-                }
-            },
+            authorization = RecordingAuthorization(calls),
         )
+    }
 
-        val result = useCase(ACCOUNT_ID)
+    @Test
+    fun `Given a Google account when removed then authorization is revoked before local data`() = runTest {
+        // GIVEN
+        val accountId = TestFixtures.accountId
 
+        // WHEN
+        val result = sut(accountId)
+
+        // THEN
         assertEquals(AppResult.Success(Unit), result)
         assertEquals(listOf("revoke", "downloads", "history", "settings", "account"), calls)
+    }
+
+    private class RecordingAuthorization(
+        private val calls: MutableList<String>,
+    ) : GoogleAuthorizationRepository {
+        override suspend fun revoke(email: String): AppResult<Unit> {
+            assertEquals("qa@example.com", email)
+            calls += "revoke"
+            return AppResult.Success(Unit)
+        }
     }
 
     private class FakeAccounts(private val calls: MutableList<String>) : AccountRepository {
@@ -73,7 +90,7 @@ class RemoveAccountUseCaseTest {
     private class FakeDownloads(private val calls: MutableList<String>) : DownloadRepository {
         override fun observeDownloads(): Flow<AppResult<List<DownloadRecord>>> = emptyFlow()
         override fun observeStorageBytes(): Flow<Long> = emptyFlow()
-        override suspend fun request(build: ReleaseBuild, cellularApproved: Boolean): AppResult<String> =
+        override suspend fun enqueueBuildDownload(build: ReleaseBuild, cellularApproved: Boolean): AppResult<String> =
             error("Not used")
 
         override suspend fun delete(downloadId: String): AppResult<Unit> = error("Not used")
@@ -121,9 +138,5 @@ class RemoveAccountUseCaseTest {
             calls += "settings"
             return AppResult.Success(Unit)
         }
-    }
-
-    private companion object {
-        val ACCOUNT_ID = AccountId("account")
     }
 }

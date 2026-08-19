@@ -11,14 +11,18 @@ import org.koin.test.verify.verify
 @OptIn(KoinExperimentalAPI::class)
 class ShipWingModuleTest {
     @Test
-    fun dependencyGraphIsComplete() {
+    fun `Given the application module when Koin verifies it then every dependency is defined`() {
+        // GIVEN
+        val platformTypes = listOf(
+            Context::class,
+            SavedStateHandle::class,
+            WorkerParameters::class,
+            AppResult::class,
+        )
+
+        // WHEN
         shipWingModule.verify(
-            extraTypes = listOf(
-                Context::class,
-                SavedStateHandle::class,
-                WorkerParameters::class,
-                AppResult::class,
-            ),
+            extraTypes = platformTypes,
         )
     }
 }

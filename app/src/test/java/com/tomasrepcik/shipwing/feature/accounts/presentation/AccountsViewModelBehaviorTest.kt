@@ -45,45 +45,45 @@ class AccountsViewModelBehaviorTest {
     )
 
     @Test
-    fun `given an account stream when started twice then the SUT observes it once and renders content`() =
+    fun `Given an account stream when started twice then the SUT observes it once and renders content`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
 
-            // When
+            // WHEN
             sut.onAction(AccountsAction.Started)
             sut.onAction(AccountsAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(listOf(TestFixtures.account()), sut.state.value.accounts)
         }
 
     @Test
-    fun `given a selected account when removal is cancelled then the SUT clears confirmation state`() =
+    fun `Given a selected account when removal is cancelled then the SUT clears confirmation state`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             sut.onAction(AccountsAction.RemoveClicked(TestFixtures.accountId))
 
-            // When
+            // WHEN
             sut.onAction(AccountsAction.RemoveCancelled)
 
-            // Then
+            // THEN
             assertNull(sut.state.value.pendingRemovalId)
         }
 
     @Test
-    fun `given a failed rename when submitted then the SUT emits a stable user message`() =
+    fun `Given a failed rename when submitted then the SUT emits a stable user message`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             accounts.updateLabelResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "disk"))
             val effect = async { sut.effects.first() }
 
-            // When
+            // WHEN
             sut.onAction(AccountsAction.RenameSubmitted(TestFixtures.accountId, "Mobile QA"))
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertEquals(TestFixtures.accountId to "Mobile QA", accounts.renamed.single())
             assertEquals(AccountsEffect.ShowMessage("The account could not be updated."), effect.await())
         }

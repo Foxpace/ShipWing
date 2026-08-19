@@ -12,23 +12,54 @@ import com.tomasrepcik.shipwing.core.model.InstallAction
 import com.tomasrepcik.shipwing.core.model.InstallResult
 import com.tomasrepcik.shipwing.core.model.InstallationHistory
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
+import com.tomasrepcik.shipwing.core.model.ReleaseKey
 import com.tomasrepcik.shipwing.core.model.TrackType
+import com.tomasrepcik.shipwing.feature.accounts.domain.model.AccountCredential
+import com.tomasrepcik.shipwing.feature.downloads.domain.repository.InstallationRequest
+import com.tomasrepcik.shipwing.feature.notifications.domain.model.NewBuildNotification
 import java.time.Instant
 
 object TestFixtures {
     val accountId = AccountId("account-id")
     val identity = AppIdentity(accountId, "com.example.shipwing")
+    val serviceAccountJson = """
+        {
+          "type":"service_account",
+          "client_email":"qa@example.com",
+          "project_id":"shipwing",
+          "private_key":"secret",
+          "token_uri":"https://oauth2.googleapis.com/token",
+          "client_id":"ignored-vendor-field"
+        }
+    """.trimIndent()
 
     fun account(
         id: AccountId = accountId,
         connected: Boolean = true,
     ) = AccountProfile(id, "QA", AccountType.SERVICE_ACCOUNT, "qa@example.com", connected, null)
 
+    fun serviceAccountCredential() = AccountCredential.ServiceAccount(
+        email = "qa@example.com",
+        projectId = "shipwing",
+        privateKeyPem = "secret",
+        tokenUri = "https://oauth2.googleapis.com/token",
+    )
+
+    fun googleCredential() = AccountCredential.GoogleOAuth("qa@example.com", "token")
+
     fun application(
         identity: AppIdentity = this.identity,
         installedVersionCode: Long? = 40,
         latestVersionCode: Long? = 42,
-    ) = ApplicationSummary(identity, "Example", "QA", false, installedVersionCode, latestVersionCode, Instant.EPOCH)
+    ) = ApplicationSummary(
+        identity,
+        "Example",
+        "QA",
+        false,
+        installedVersionCode,
+        latestVersionCode,
+        Instant.EPOCH,
+    )
 
     fun build(
         identity: AppIdentity = this.identity,
@@ -51,13 +82,17 @@ object TestFixtures {
         discoveredAt = Instant.EPOCH,
     )
 
-    fun download(id: String = "download-id") = DownloadRecord(
+    fun download(
+        id: String = "download-id",
+        identity: AppIdentity = this.identity,
+        state: DownloadState = DownloadState.DOWNLOADED,
+    ) = DownloadRecord(
         id = id,
         identity = identity,
         applicationName = "Example",
         track = "internal",
         versionCode = 42,
-        state = DownloadState.DOWNLOADED,
+        state = state,
         bytesDownloaded = 1_024,
         totalBytes = 1_024,
         expiresAt = null,
@@ -77,4 +112,29 @@ object TestFixtures {
         errorCode = null,
         safeDiagnostic = null,
     )
+
+    fun notification(
+        identity: AppIdentity = this.identity,
+        track: String = "internal",
+        trackType: TrackType = TrackType.INTERNAL,
+        versionCode: Long = 42,
+    ): NewBuildNotification {
+        val key = ReleaseKey(identity.accountId, identity.packageName, track, versionCode)
+        return NewBuildNotification(
+            key = key,
+            identity = identity,
+            applicationName = "Example",
+            accountLabel = "QA",
+            track = track,
+            trackType = trackType,
+            releaseName = "Version $versionCode",
+            versionCode = versionCode,
+        )
+    }
+
+    fun installationRequest(
+        downloadId: String = "download-id",
+        packageName: String = identity.packageName,
+        action: InstallAction = InstallAction.DOWNGRADE,
+    ) = InstallationRequest(downloadId, packageName, action)
 }
