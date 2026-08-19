@@ -4,27 +4,17 @@ package com.tomasrepcik.shipwing.feature.downloads.presentation.downloads
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -35,6 +25,7 @@ import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
 import com.tomasrepcik.shipwing.core.model.DownloadState
+import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.components.DownloadCard
 import java.util.Locale
 
 @Composable
@@ -83,41 +74,15 @@ fun DownloadsScreen(
 }
 
 @Composable
-@Suppress("CognitiveComplexMethod")
 private fun DownloadList(downloads: List<DownloadRecord>, onAction: (DownloadsAction) -> Unit) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(downloads, key = DownloadRecord::id) { download ->
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(download.applicationName, style = MaterialTheme.typography.titleMedium)
-                            Text("${download.track} • version ${download.versionCode}")
-                            Text(download.state.name.lowercase())
-                        }
-                        IconButton(onClick = { onAction(DownloadsAction.DeleteClicked(download.id)) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete download")
-                        }
-                    }
-                    if (download.state == DownloadState.DOWNLOADING) {
-                        val progress = download.totalBytes?.takeIf { total -> total > 0 }?.let { total ->
-                            download.bytesDownloaded.toFloat() / total.toFloat()
-                        }
-                        if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else {
-                            LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
-                        }
-                    }
-                    download.failureMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
-                    if (download.state == DownloadState.DOWNLOADED) {
-                        Button(
-                            onClick = { onAction(DownloadsAction.InstallClicked(download.id)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Install")
-                        }
-                    }
-                }
-            }
+            DownloadCard(
+                download = download,
+                onDelete = { onAction(DownloadsAction.DeleteClicked(download.id)) },
+                onInstall = { onAction(DownloadsAction.InstallClicked(download.id)) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
     }
 }
