@@ -55,7 +55,13 @@ fun BuildDetailsScreen(
     ) { padding ->
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
-            state.build != null -> BuildContent(state, onAction, Modifier.padding(padding))
+            state.build != null -> BuildDetailsContent(
+                build = state.build,
+                isDownloading = state.isDownloading,
+                userMessage = state.userMessage,
+                onDownload = { onAction(BuildDetailsAction.DownloadClicked) },
+                modifier = Modifier.padding(padding),
+            )
             else -> Text(state.userMessage ?: "Build unavailable", modifier = Modifier.padding(padding).padding(24.dp))
         }
     }
@@ -86,12 +92,13 @@ fun BuildDetailsScreen(
 }
 
 @Composable
-private fun BuildContent(
-    state: BuildDetailsUiState,
-    onAction: (BuildDetailsAction) -> Unit,
+private fun BuildDetailsContent(
+    build: ReleaseBuild,
+    isDownloading: Boolean,
+    userMessage: String?,
+    onDownload: () -> Unit,
     modifier: Modifier,
 ) {
-    val build = checkNotNull(state.build)
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -109,14 +116,14 @@ private fun BuildContent(
         }
         Text("Release notes", style = MaterialTheme.typography.titleMedium)
         Text(build.releaseNotes)
-        state.userMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
+        userMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         Button(
-            onClick = { onAction(BuildDetailsAction.DownloadClicked) },
+            onClick = onDownload,
             enabled = build.state != BuildState.INCOMPATIBLE && build.state != BuildState.UNAVAILABLE &&
-                !state.isDownloading,
+                !isDownloading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (state.isDownloading) "Starting…" else "Download")
+            Text(if (isDownloading) "Starting…" else "Download")
         }
     }
 }

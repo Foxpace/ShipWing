@@ -26,12 +26,18 @@ data class ApplicationsUiState(
 ) {
     val visibleApplications: List<ApplicationSummary>
         get() = applications.filter { application ->
-            (!favoritesOnly || application.isFavorite) &&
-                (accountFilter == null || application.identity.accountId == accountFilter) &&
-                installedFilter.matches(application) &&
-                (!newBuildsOnly || application.hasUpdate()) &&
-                (query.isBlank() || application.name.contains(query, true) ||
-                    application.identity.packageName.contains(query, true))
+            val matchesFavoriteFilter = !favoritesOnly || application.isFavorite
+            val matchesAccountFilter = accountFilter == null || application.identity.accountId == accountFilter
+            val matchesInstalledFilter = installedFilter.matches(application)
+            val matchesBuildFilter = !newBuildsOnly || application.hasUpdate()
+            val matchesSearch = query.isBlank() ||
+                application.name.contains(query, ignoreCase = true) ||
+                application.identity.packageName.contains(query, ignoreCase = true)
+            matchesFavoriteFilter &&
+                matchesAccountFilter &&
+                matchesInstalledFilter &&
+                matchesBuildFilter &&
+                matchesSearch
         }.sortedWith(sort.comparator)
 
     val availableAccounts: List<Pair<AccountId, String>>
@@ -78,24 +84,28 @@ private fun ApplicationSummary.hasUpdate(): Boolean = latestVersionCode != null 
     (installedVersionCode == null || latestVersionCode > installedVersionCode)
 
 sealed interface ApplicationsAction {
-    data object Started : ApplicationsAction
-    data object RefreshClicked : ApplicationsAction
-    data object AddAccountClicked : ApplicationsAction
-    data object AddManualPackageClicked : ApplicationsAction
-    data class ManualPackageChanged(val value: String) : ApplicationsAction
-    data class ManualAccountChanged(val value: AccountId) : ApplicationsAction
-    data object ManualPackageConfirmed : ApplicationsAction
-    data object ManualPackageCancelled : ApplicationsAction
-    data class QueryChanged(val value: String) : ApplicationsAction
-    data class FavoritesOnlyChanged(val value: Boolean) : ApplicationsAction
-    data class AccountFilterChanged(val value: AccountId?) : ApplicationsAction
-    data class InstalledFilterChanged(val value: InstalledFilter) : ApplicationsAction
-    data class NewBuildsOnlyChanged(val value: Boolean) : ApplicationsAction
-    data class SortChanged(val value: ApplicationSort) : ApplicationsAction
-    data class GroupChanged(val value: ApplicationGroup) : ApplicationsAction
-    data class FavoriteClicked(val identity: AppIdentity) : ApplicationsAction
-    data class ApplicationClicked(val identity: AppIdentity) : ApplicationsAction
+    data object Started : ApplicationsCommandAction
+    data object RefreshClicked : ApplicationsCommandAction
+    data object AddAccountClicked : ApplicationsCommandAction
+    data object AddManualPackageClicked : ApplicationsCommandAction
+    data class ManualPackageChanged(val value: String) : ApplicationsCommandAction
+    data class ManualAccountChanged(val value: AccountId) : ApplicationsCommandAction
+    data object ManualPackageConfirmed : ApplicationsCommandAction
+    data object ManualPackageCancelled : ApplicationsCommandAction
+    data class QueryChanged(val value: String) : ApplicationsDisplayAction
+    data class FavoritesOnlyChanged(val value: Boolean) : ApplicationsDisplayAction
+    data class AccountFilterChanged(val value: AccountId?) : ApplicationsDisplayAction
+    data class InstalledFilterChanged(val value: InstalledFilter) : ApplicationsDisplayAction
+    data class NewBuildsOnlyChanged(val value: Boolean) : ApplicationsDisplayAction
+    data class SortChanged(val value: ApplicationSort) : ApplicationsDisplayAction
+    data class GroupChanged(val value: ApplicationGroup) : ApplicationsDisplayAction
+    data class FavoriteClicked(val identity: AppIdentity) : ApplicationsCommandAction
+    data class ApplicationClicked(val identity: AppIdentity) : ApplicationsCommandAction
 }
+
+sealed interface ApplicationsDisplayAction : ApplicationsAction
+
+sealed interface ApplicationsCommandAction : ApplicationsAction
 
 sealed interface ApplicationsEffect {
     data class NavigateToDetails(val identity: AppIdentity) : ApplicationsEffect

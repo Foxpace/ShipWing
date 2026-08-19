@@ -87,29 +87,34 @@ class BuildDetailsViewModel(
         }
     }
 
-    @Suppress("CognitiveComplexMethod")
     private fun requestDownload(cellularApproved: Boolean) {
         val build = _state.value.build ?: return
         if (_state.value.isDownloading) return
         viewModelScope.launch {
             _state.update { state -> state.copy(isDownloading = true, showCellularConfirmation = false) }
-            when (val result = downloads.request(build, cellularApproved)) {
-                is AppResult.Success -> {
-                    _state.update { state -> state.copy(isDownloading = false) }
-                    _effects.send(BuildDetailsEffect.NavigateToDownloads)
-                }
-                is AppResult.Failure -> {
-                    val cellular = result.error.context["cellularApprovalRequired"] == "true"
-                    _state.update { state ->
-                        state.copy(
-                            isDownloading = false,
-                            showCellularConfirmation = cellular,
-                            error = if (cellular) null else result.error,
-                            userMessage = if (cellular) null else result.error.userMessage(),
-                        )
-                    }
-                }
+            handleDownloadResult(downloads.enqueueBuildDownload(build, cellularApproved))
+        }
+    }
+
+    private suspend fun handleDownloadResult(result: AppResult<String>) {
+        when (result) {
+            is AppResult.Success -> {
+                _state.update { state -> state.copy(isDownloading = false) }
+                _effects.send(BuildDetailsEffect.NavigateToDownloads)
             }
+            is AppResult.Failure -> updateDownloadFailure(result)
+        }
+    }
+
+    private fun updateDownloadFailure(result: AppResult.Failure) {
+        val cellular = result.error.context["cellularApprovalRequired"] == "true"
+        _state.update { state ->
+            state.copy(
+                isDownloading = false,
+                showCellularConfirmation = cellular,
+                error = if (cellular) null else result.error,
+                userMessage = if (cellular) null else result.error.userMessage(),
+            )
         }
     }
 

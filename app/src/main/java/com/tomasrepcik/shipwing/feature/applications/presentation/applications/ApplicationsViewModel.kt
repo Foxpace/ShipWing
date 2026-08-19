@@ -31,8 +31,14 @@ class ApplicationsViewModel(
     private var observationJob: Job? = null
     private var refreshJob: Job? = null
 
-    @Suppress("CyclomaticComplexMethod")
     fun onAction(action: ApplicationsAction) {
+        when (action) {
+            is ApplicationsDisplayAction -> handleDisplayAction(action)
+            is ApplicationsCommandAction -> handleCommandAction(action)
+        }
+    }
+
+    private fun handleCommandAction(action: ApplicationsCommandAction) {
         when (action) {
             ApplicationsAction.Started -> observe()
             ApplicationsAction.RefreshClicked -> refresh()
@@ -53,26 +59,24 @@ class ApplicationsViewModel(
             ApplicationsAction.ManualPackageCancelled -> _state.update { state ->
                 state.copy(showManualPackageDialog = false, manualPackageName = "")
             }
-            is ApplicationsAction.QueryChanged -> _state.update { state -> state.copy(query = action.value) }
-            is ApplicationsAction.FavoritesOnlyChanged -> _state.update { state ->
-                state.copy(favoritesOnly = action.value)
-            }
-            is ApplicationsAction.AccountFilterChanged -> _state.update { state ->
-                state.copy(accountFilter = action.value)
-            }
-            is ApplicationsAction.InstalledFilterChanged -> _state.update { state ->
-                state.copy(installedFilter = action.value)
-            }
-            is ApplicationsAction.NewBuildsOnlyChanged -> _state.update { state ->
-                state.copy(newBuildsOnly = action.value)
-            }
-            is ApplicationsAction.SortChanged -> _state.update { state -> state.copy(sort = action.value) }
-            is ApplicationsAction.GroupChanged -> _state.update { state -> state.copy(group = action.value) }
             is ApplicationsAction.FavoriteClicked -> toggleFavorite(action)
             is ApplicationsAction.ApplicationClicked -> sendEffect(
                 ApplicationsEffect.NavigateToDetails(action.identity),
             )
         }
+    }
+
+    private fun handleDisplayAction(action: ApplicationsDisplayAction) {
+        val update: (ApplicationsUiState) -> ApplicationsUiState = when (action) {
+            is ApplicationsAction.QueryChanged -> { state -> state.copy(query = action.value) }
+            is ApplicationsAction.FavoritesOnlyChanged -> { state -> state.copy(favoritesOnly = action.value) }
+            is ApplicationsAction.AccountFilterChanged -> { state -> state.copy(accountFilter = action.value) }
+            is ApplicationsAction.InstalledFilterChanged -> { state -> state.copy(installedFilter = action.value) }
+            is ApplicationsAction.NewBuildsOnlyChanged -> { state -> state.copy(newBuildsOnly = action.value) }
+            is ApplicationsAction.SortChanged -> { state -> state.copy(sort = action.value) }
+            is ApplicationsAction.GroupChanged -> { state -> state.copy(group = action.value) }
+        }
+        _state.update(update)
     }
 
     private fun observe() {
