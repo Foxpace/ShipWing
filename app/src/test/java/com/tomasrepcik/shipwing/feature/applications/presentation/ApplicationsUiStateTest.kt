@@ -2,18 +2,19 @@ package com.tomasrepcik.shipwing.feature.applications.presentation
 
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.ApplicationSummary
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationGroup
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationSort
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsUiState
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.InstalledFilter
+import com.tomasrepcik.shipwing.test.TestFixtures
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ApplicationsUiStateTest {
     @Test
-    fun filtersAcrossIdentityFavoritesInstalledAndUpdates() {
+    fun `Given combined application filters when visible applications are read then only matching identity remains`() {
+        // GIVEN
         val state = ApplicationsUiState(
             applications = applications,
             query = "com.example.alpha",
@@ -23,26 +24,47 @@ class ApplicationsUiStateTest {
             newBuildsOnly = true,
         )
 
-        assertEquals(listOf(ALPHA), state.visibleApplications)
+        // WHEN
+        val visible = state.visibleApplications
+
+        // THEN
+        assertEquals(listOf(ALPHA), visible)
     }
 
     @Test
-    fun sortsByUpdateAvailabilityThenName() {
+    fun `Given applications with mixed update states when sorted by update then availability precedes name`() {
+        // GIVEN
         val state = ApplicationsUiState(
             applications = applications.reversed(),
             sort = ApplicationSort.UPDATE,
         )
 
-        assertEquals(listOf(ALPHA, CHARLIE, BETA), state.visibleApplications)
+        // WHEN
+        val visible = state.visibleApplications
+
+        // THEN
+        assertEquals(listOf(ALPHA, CHARLIE, BETA), visible)
     }
 
     @Test
-    fun groupsByAccountInstalledUpdateAndRecentDate() {
-        assertEquals("Team A", state(ApplicationGroup.ACCOUNT).groupLabel(ALPHA))
-        assertEquals("Installed", state(ApplicationGroup.INSTALLED).groupLabel(ALPHA))
-        assertEquals("Not installed", state(ApplicationGroup.INSTALLED).groupLabel(CHARLIE))
-        assertEquals("Update available", state(ApplicationGroup.UPDATE).groupLabel(ALPHA))
-        assertEquals("2026-08-10", state(ApplicationGroup.RECENT).groupLabel(ALPHA))
+    fun `Given application group modes when labels are requested then each mode returns its domain label`() {
+        // GIVEN
+        val accountState = state(ApplicationGroup.ACCOUNT)
+        val installedState = state(ApplicationGroup.INSTALLED)
+        val updateState = state(ApplicationGroup.UPDATE)
+        val recentState = state(ApplicationGroup.RECENT)
+
+        // WHEN
+        val labels = listOf(
+            accountState.groupLabel(ALPHA),
+            installedState.groupLabel(ALPHA),
+            installedState.groupLabel(CHARLIE),
+            updateState.groupLabel(ALPHA),
+            recentState.groupLabel(ALPHA),
+        )
+
+        // THEN
+        assertEquals(listOf("Team A", "Installed", "Not installed", "Update available", "2026-08-10"), labels)
     }
 
     private fun state(group: ApplicationGroup) = ApplicationsUiState(group = group)
@@ -50,52 +72,35 @@ class ApplicationsUiStateTest {
     private companion object {
         val ACCOUNT_A = AccountId("a")
         val ACCOUNT_B = AccountId("b")
-        val ALPHA = application(
-            account = ACCOUNT_A,
-            packageName = "com.example.alpha",
+        val ALPHA = TestFixtures.application(
+            identity = AppIdentity(ACCOUNT_A, "com.example.alpha"),
+            installedVersionCode = 10,
+            latestVersionCode = 11,
+        ).copy(
             name = "Alpha",
-            favorite = true,
-            installed = 10,
-            latest = 11,
-            updated = "2026-08-10T12:00:00Z",
+            accountLabel = "Team A",
+            isFavorite = true,
+            lastUpdatedAt = Instant.parse("2026-08-10T12:00:00Z"),
         )
-        val BETA = application(
-            account = ACCOUNT_B,
-            packageName = "com.example.beta",
+        val BETA = TestFixtures.application(
+            identity = AppIdentity(ACCOUNT_B, "com.example.beta"),
+            installedVersionCode = 20,
+            latestVersionCode = 20,
+        ).copy(
             name = "Beta",
-            favorite = false,
-            installed = 20,
-            latest = 20,
-            updated = "2026-08-09T12:00:00Z",
+            accountLabel = "Team B",
+            lastUpdatedAt = Instant.parse("2026-08-09T12:00:00Z"),
         )
-        val CHARLIE = application(
-            account = ACCOUNT_A,
-            packageName = "com.example.charlie",
+        val CHARLIE = TestFixtures.application(
+            identity = AppIdentity(ACCOUNT_A, "com.example.charlie"),
+            installedVersionCode = null,
+            latestVersionCode = 1,
+        ).copy(
             name = "Charlie",
-            favorite = true,
-            installed = null,
-            latest = 1,
-            updated = null,
+            accountLabel = "Team A",
+            isFavorite = true,
+            lastUpdatedAt = null,
         )
         val applications = listOf(BETA, CHARLIE, ALPHA)
-
-        @Suppress("LongParameterList")
-        fun application(
-            account: AccountId,
-            packageName: String,
-            name: String,
-            favorite: Boolean,
-            installed: Long?,
-            latest: Long?,
-            updated: String?,
-        ) = ApplicationSummary(
-            identity = AppIdentity(account, packageName),
-            name = name,
-            accountLabel = if (account == ACCOUNT_A) "Team A" else "Team B",
-            isFavorite = favorite,
-            installedVersionCode = installed,
-            latestVersionCode = latest,
-            lastUpdatedAt = updated?.let(Instant::parse),
-        )
     }
 }

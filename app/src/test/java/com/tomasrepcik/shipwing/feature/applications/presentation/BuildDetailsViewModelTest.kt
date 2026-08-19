@@ -42,28 +42,28 @@ class BuildDetailsViewModelTest {
     )
 
     @Test
-    fun `given a cached build with artifacts when started twice then the SUT loads it only once`() =
+    fun `Given a cached build with artifacts when started twice then the SUT loads it only once`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
 
-            // When
+            // WHEN
             sut.onAction(BuildDetailsAction.Started)
             sut.onAction(BuildDetailsAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(TestFixtures.build(), sut.state.value.build)
             assertEquals(listOf(42L), catalog.lookups)
         }
 
     @Test
-    fun `given cellular approval is required when download is requested then the SUT asks for confirmation`() =
+    fun `Given cellular approval is required when download is requested then the SUT asks for confirmation`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             sut.onAction(BuildDetailsAction.Started)
             advanceUntilIdle()
-            downloads.requestResult = AppResult.Failure(
+            downloads.enqueueBuildDownloadResult = AppResult.Failure(
                 AppError(
                     AppErrorCode.NETWORK,
                     "approval",
@@ -71,28 +71,28 @@ class BuildDetailsViewModelTest {
                 ),
             )
 
-            // When
+            // WHEN
             sut.onAction(BuildDetailsAction.DownloadClicked)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertTrue(sut.state.value.showCellularConfirmation)
             assertEquals(false, downloads.requests.single().second)
         }
 
     @Test
-    fun `given cellular confirmation when the retry succeeds then the SUT navigates to downloads`() =
+    fun `Given cellular confirmation when the retry succeeds then the SUT navigates to downloads`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             sut.onAction(BuildDetailsAction.Started)
             advanceUntilIdle()
             val effect = async { sut.effects.first() }
 
-            // When
+            // WHEN
             sut.onAction(BuildDetailsAction.CellularDownloadConfirmed)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertEquals(true, downloads.requests.single().second)
             assertEquals(BuildDetailsEffect.NavigateToDownloads, effect.await())
         }

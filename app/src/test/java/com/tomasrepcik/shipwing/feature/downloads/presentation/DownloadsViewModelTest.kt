@@ -31,24 +31,24 @@ class DownloadsViewModelTest {
     private val sut = DownloadsViewModel(downloads, installation)
 
     @Test
-    fun `given downloads and storage usage when started then the SUT renders both streams`() =
+    fun `Given downloads and storage usage when started then the SUT renders both streams`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
 
-            // When
+            // WHEN
             sut.onAction(DownloadsAction.Started)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(listOf(TestFixtures.download()), sut.state.value.downloads)
             assertEquals(1_024L, sut.state.value.storageBytes)
         }
 
     @Test
-    fun `given installation requires downgrade confirmation when install is clicked then the SUT stores its id`() =
+    fun `Given installation requires downgrade confirmation when install is clicked then the SUT stores its id`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             installation.enqueueResult = AppResult.Failure(
                 AppError(
                     AppErrorCode.CONFLICT,
@@ -57,18 +57,18 @@ class DownloadsViewModelTest {
                 ),
             )
 
-            // When
+            // WHEN
             sut.onAction(DownloadsAction.InstallClicked("download-id"))
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertEquals("download-id", sut.state.value.pendingDowngradeId)
         }
 
     @Test
-    fun `given a pending downgrade when confirmed then the SUT queues it and emits feedback`() =
+    fun `Given a pending downgrade when confirmed then the SUT queues it and emits feedback`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // Given
+            // GIVEN
             installation.enqueueResult = AppResult.Failure(
                 AppError(
                     AppErrorCode.CONFLICT,
@@ -80,11 +80,11 @@ class DownloadsViewModelTest {
             advanceUntilIdle()
             val effect = async { sut.effects.first() }
 
-            // When
+            // WHEN
             sut.onAction(DownloadsAction.DowngradeConfirmed)
             advanceUntilIdle()
 
-            // Then
+            // THEN
             assertNull(sut.state.value.pendingDowngradeId)
             assertEquals(listOf("download-id"), installation.confirmed)
             assertEquals(DownloadsEffect.ShowMessage("Downgrade queued."), effect.await())
