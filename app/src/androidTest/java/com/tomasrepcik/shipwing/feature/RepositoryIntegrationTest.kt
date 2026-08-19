@@ -57,17 +57,17 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun givenDefaultSettingsWhenValuesArePersistedThenTheSutRoundTripsGlobalPreferences() = runBlocking {
-        // Given
+    fun `Given default settings when persisted then repository round trips global preferences`() = runBlocking {
+        // GIVEN
 
-        // When
+        // WHEN
         settingsSut.setPrivacyLock(true)
         settingsSut.setAllowCellularMetadata(false)
         settingsSut.setThemeMode(ThemeMode.DARK)
         settingsSut.setTrackNotifications(TrackType.PRODUCTION, true)
         val result = settingsSut.settings()
 
-        // Then
+        // THEN
         val settings = (result as AppResult.Success).value
         assertTrue(settings.privacyLockEnabled)
         assertFalse(settings.allowCellularMetadata)
@@ -76,18 +76,18 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun givenAnApplicationOverrideWhenItIsRemovedThenTheSutFallsBackToGlobalRules() = runBlocking {
-        // Given
+    fun `Given an application override when removed then repository falls back to global rules`() = runBlocking {
+        // GIVEN
         val identity = AppIdentity(AccountId("account"), "com.example.app")
         val override = NotificationPreferences(false, false, false, true)
         settingsSut.setApplicationNotifications(identity, override)
         val overridden = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
 
-        // When
+        // WHEN
         settingsSut.setApplicationNotifications(identity, null)
         val inherited = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
 
-        // Then
+        // THEN
         assertTrue(overridden.usesOverride)
         assertEquals(override, overridden.rules)
         assertFalse(inherited.usesOverride)
@@ -95,23 +95,23 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun givenABackgroundTimestampWhenConsumedTwiceThenTheSutReturnsItOnlyOnce() = runBlocking {
-        // Given
+    fun `Given a background timestamp when consumed twice then the repository returns it only once`() = runBlocking {
+        // GIVEN
         settingsSut.setPrivacyBackgroundedAt(42L)
 
-        // When
+        // WHEN
         val first = settingsSut.consumePrivacyBackgroundedAt()
         val second = settingsSut.consumePrivacyBackgroundedAt()
 
-        // Then
+        // THEN
         assertEquals(42L, (first as AppResult.Success).value)
         assertNull((second as AppResult.Success).value)
     }
 
     @Test
-    fun givenAnInstallationAttemptWhenRecordedThenTheSutStoresMappedHistoryAndSafeDiagnostics() =
+    fun `Given an installation attempt when recorded then repositories store mapped history and safe diagnostics`() =
         runBlocking {
-            // Given
+            // GIVEN
             val identity = AppIdentity(AccountId("account"), "com.example.app")
             val attempt = InstallationAttempt(
                 identity = identity,
@@ -128,11 +128,11 @@ class RepositoryIntegrationTest {
                 ),
             )
 
-            // When
+            // WHEN
             historySut.record(attempt)
             val result = historySut.observeHistory().first()
 
-            // Then
+            // THEN
             val entry = (result as AppResult.Success).value.single()
             assertEquals(identity, entry.identity)
             assertEquals(Instant.parse("2026-08-12T10:00:00Z"), entry.timestamp)
