@@ -10,11 +10,11 @@ data class OnboardingUiState(
 )
 
 sealed interface OnboardingAction {
-    data class JsonChanged(val value: String) : OnboardingAction
-    data class JsonLoaded(val value: String) : OnboardingAction
-    data object PickJsonClicked : OnboardingAction
-    data object ImportClicked : OnboardingAction
-    data object GoogleAccountClicked : OnboardingAction
+    data class ServiceAccountJsonChanged(val value: String) : OnboardingAction
+    data class ServiceAccountFileLoaded(val value: String) : OnboardingAction
+    data object ServiceAccountFilePickerClicked : OnboardingAction
+    data object ImportServiceAccountClicked : OnboardingAction
+    data object ConnectGoogleAccountClicked : OnboardingAction
     data class GoogleAuthorizationSucceeded(
         val accessToken: String,
     ) : OnboardingAction
@@ -23,8 +23,8 @@ sealed interface OnboardingAction {
 }
 
 sealed interface OnboardingEffect {
-    data object PickJsonFile : OnboardingEffect
-    data object StartGoogleOAuth : OnboardingEffect
+    data object OpenServiceAccountFilePicker : OnboardingEffect
+    data object RequestGoogleAuthorization : OnboardingEffect
     data object NavigateBack : OnboardingEffect
     data class ShowMessage(val message: String) : OnboardingEffect
 }

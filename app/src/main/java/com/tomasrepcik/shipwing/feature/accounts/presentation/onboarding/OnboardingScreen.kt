@@ -51,7 +51,7 @@ fun OnboardingScreen(
             Text("Google account", style = MaterialTheme.typography.titleLarge)
             Text("Use interactive OAuth with Android Publisher and Play Developer Reporting access.")
             Button(
-                onClick = { onAction(OnboardingAction.GoogleAccountClicked) },
+                onClick = { onAction(OnboardingAction.ConnectGoogleAccountClicked) },
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -61,7 +61,7 @@ fun OnboardingScreen(
             Text("Import a Google service-account JSON key. The credential is encrypted before it is stored.")
             OutlinedTextField(
                 value = state.serviceAccountJson,
-                onValueChange = { value -> onAction(OnboardingAction.JsonChanged(value)) },
+                onValueChange = { value -> onAction(OnboardingAction.ServiceAccountJsonChanged(value)) },
                 label = { Text("Credential JSON") },
                 minLines = 6,
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -69,13 +69,13 @@ fun OnboardingScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { onAction(OnboardingAction.PickJsonClicked) },
+                    onClick = { onAction(OnboardingAction.ServiceAccountFilePickerClicked) },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Choose file")
                 }
                 Button(
-                    onClick = { onAction(OnboardingAction.ImportClicked) },
+                    onClick = { onAction(OnboardingAction.ImportServiceAccountClicked) },
                     enabled = state.serviceAccountJson.isNotBlank() && !state.isSaving,
                     modifier = Modifier.weight(1f),
                 ) {
