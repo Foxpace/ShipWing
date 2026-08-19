@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.detekt)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
 
@@ -78,6 +79,7 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(libs.sqlcipher)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.retrofit.core)
@@ -86,6 +88,7 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.play.services.auth)
     implementation(libs.apksig)
     implementation(libs.koin.android)

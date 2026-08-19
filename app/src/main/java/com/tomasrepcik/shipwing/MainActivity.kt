@@ -1,7 +1,6 @@
 package com.tomasrepcik.shipwing
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -21,30 +20,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.tomasrepcik.shipwing.app.ShipWingApplication
 import com.tomasrepcik.shipwing.app.di.DatabaseInitialization
 import com.tomasrepcik.shipwing.app.navigation.ShipWingNavigation
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.app.navigation.notificationTarget
+import com.tomasrepcik.shipwing.core.common.AppDiagnostics
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
 import com.tomasrepcik.shipwing.core.model.ThemeMode
+import com.tomasrepcik.shipwing.core.security.BiometricAuthenticator
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import org.koin.android.ext.android.inject
-import com.tomasrepcik.shipwing.feature.settings.domain.repository.SettingsRepository
+import com.tomasrepcik.shipwing.feature.settings.domain.usecase.PrivacyLockCoordinator
 
 class MainActivity : FragmentActivity() {
     private val databaseInitialization: DatabaseInitialization by inject()
-    private val settings: SettingsRepository by inject()
+    private val privacyLock: PrivacyLockCoordinator by inject()
+    private val biometricAuthenticator by lazy { BiometricAuthenticator(this) }
     private var isPrivacyLockEnabled = false
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var isStartupReadyForDisplay = false
@@ -60,7 +57,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         splashScreen.setKeepOnScreenCondition { !isStartupReadyForDisplay }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        notificationTarget = intent.buildNotificationTarget()
+        notificationTarget = intent.notificationTarget()
         val application = application as ShipWingApplication
         render(application)
         initializePrivacySettings()
@@ -117,30 +114,24 @@ class MainActivity : FragmentActivity() {
     }
 
     private suspend fun loadInitialPrivacyState(): Boolean {
-        val settingsResult = settings.settings()
-        val backgroundResult = settings.consumePrivacyBackgroundedAt()
-        if (settingsResult !is AppResult.Success || backgroundResult !is AppResult.Success) {
-            privacyInitializationError = AppErrorCode.STORAGE.name
-            return false
+        return when (val startup = privacyLock.initialize(System.currentTimeMillis())) {
+            is AppResult.Failure -> {
+                privacyInitializationError = startup.error.code.name
+                false
+            }
+            is AppResult.Success -> {
+                isPrivacyLockEnabled = startup.value.settings.privacyLockEnabled
+                themeMode = startup.value.settings.themeMode
+                if (startup.value.shouldLock) lockPrivacy()
+                isPrivacyStateReady = true
+                if (!isPrivacyLocked) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                true
+            }
         }
-        isPrivacyLockEnabled = settingsResult.value.privacyLockEnabled
-        themeMode = settingsResult.value.themeMode
-        if (
-            shouldPrivacyLock(
-                enabled = isPrivacyLockEnabled,
-                backgroundedAtEpochMillis = backgroundResult.value,
-                nowEpochMillis = System.currentTimeMillis(),
-            )
-        ) {
-            lockPrivacy()
-        }
-        isPrivacyStateReady = true
-        if (!isPrivacyLocked) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        return true
     }
 
     private suspend fun observePrivacySettings() {
-        settings.observeSettings().collect(::applyPrivacySettings)
+        privacyLock.observeSettings().collect(::applyPrivacySettings)
     }
 
     private fun applyPrivacySettings(result: AppResult<AppSettings>) {
@@ -164,14 +155,14 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        notificationTarget = intent.buildNotificationTarget()
+        notificationTarget = intent.notificationTarget()
     }
 
     override fun onStart() {
         super.onStart()
         if (
             isPrivacyStateReady &&
-            shouldPrivacyLock(
+            privacyLock.shouldLock(
                 enabled = isPrivacyLockEnabled,
                 backgroundedAtEpochMillis = backgroundAtEpochMillis,
                 nowEpochMillis = System.currentTimeMillis(),
@@ -185,7 +176,7 @@ class MainActivity : FragmentActivity() {
         if (isPrivacyStateReady) {
             lifecycleScope.launch {
                 persistBackgroundJob?.join()
-                settings.consumePrivacyBackgroundedAt()
+                privacyLock.consumeBackgroundedAt()
                 persistBackgroundJob = null
             }
         }
@@ -197,7 +188,7 @@ class MainActivity : FragmentActivity() {
             backgroundAtEpochMillis = backgroundedAt
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             persistBackgroundJob = lifecycleScope.launch {
-                settings.setPrivacyBackgroundedAt(backgroundedAt)
+                privacyLock.recordBackgroundedAt(backgroundedAt)
             }
         }
         super.onStop()
@@ -209,65 +200,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun authenticate() {
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        val prompt = BiometricPrompt(
-            this,
-            ContextCompat.getMainExecutor(this),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    isPrivacyLocked = false
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    AppResult.Failure(
-                        AppError(
-                            code = AppErrorCode.UNAUTHORIZED,
-                            diagnosticMessage = "Privacy authentication failed",
-                            context = mapOf("biometricErrorCode" to errorCode.toString()),
-                        ),
-                    )
-                }
+        biometricAuthenticator.authenticate(
+            onSuccess = {
+                isPrivacyLocked = false
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             },
+            onFailure = { error -> AppDiagnostics.error(error, operation = "privacyAuthentication") },
         )
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock ShipWing")
-            .setSubtitle("Use biometrics or your device screen lock")
-            .apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    setAllowedAuthenticators(authenticators)
-                } else {
-                    @Suppress("DEPRECATION")
-                    setDeviceCredentialAllowed(true)
-                }
-            }.build()
-        prompt.authenticate(promptInfo)
     }
 
-}
-
-internal const val PRIVACY_LOCK_TIMEOUT_MILLIS = 10 * 60 * 1000L
-
-internal fun shouldPrivacyLock(
-    enabled: Boolean,
-    backgroundedAtEpochMillis: Long?,
-    nowEpochMillis: Long,
-): Boolean {
-    if (!enabled || backgroundedAtEpochMillis == null) return false
-    val elapsed = nowEpochMillis - backgroundedAtEpochMillis
-    return elapsed < 0L || elapsed >= PRIVACY_LOCK_TIMEOUT_MILLIS
-}
-
-private fun Intent.buildNotificationTarget(): BuildNavigationTarget? {
-    val accountId = getStringExtra(BuildNavigationTarget.ACCOUNT_ID_EXTRA)
-    val packageName = getStringExtra(BuildNavigationTarget.PACKAGE_NAME_EXTRA)
-    val versionCode = getLongExtra(BuildNavigationTarget.VERSION_CODE_EXTRA, -1L)
-    return if (accountId != null && packageName != null && versionCode >= 0L) {
-        BuildNavigationTarget(AccountId(accountId), packageName, versionCode)
-    } else {
-        null
-    }
 }
 
 @Composable

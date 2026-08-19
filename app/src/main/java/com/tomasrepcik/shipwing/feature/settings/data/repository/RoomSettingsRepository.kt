@@ -20,9 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
-@Suppress("TooManyFunctions")
 class RoomSettingsRepository(
     private val dao: PreferenceDao,
     private val dispatchers: DispatchersProvider,
@@ -42,7 +40,7 @@ class RoomSettingsRepository(
             val global = values.toSettings().notifications
             val override = values.associate { preference -> preference.key to preference.value }
                 .get(applicationKey(identity))
-                ?.let(::decodeNotificationPreferences)
+                ?.let(NotificationPreferences::decode)
             AppResult.Success(
                 ApplicationNotificationPreferences(
                     usesOverride = override != null,
@@ -58,13 +56,14 @@ class RoomSettingsRepository(
         suspendAppResultOf(::storageError) { dao.all().toSettings() }
     }
 
-    override suspend fun setPrivacyLock(enabled: Boolean): AppResult<Unit> = save(PRIVACY_LOCK, enabled)
+    override suspend fun setPrivacyLock(enabled: Boolean): AppResult<Unit> =
+        savePreference(dao, dispatchers, PRIVACY_LOCK, enabled.toString())
 
     override suspend fun setAllowCellularMetadata(enabled: Boolean): AppResult<Unit> =
-        save(ALLOW_CELLULAR_METADATA, enabled)
+        savePreference(dao, dispatchers, ALLOW_CELLULAR_METADATA, enabled.toString())
 
     override suspend fun setThemeMode(themeMode: ThemeMode): AppResult<Unit> =
-        save(THEME_MODE, themeMode.name)
+        savePreference(dao, dispatchers, THEME_MODE, themeMode.name)
 
     override suspend fun consumePrivacyBackgroundedAt(): AppResult<Long?> = withContext(dispatchers.io) {
         suspendAppResultOf(::storageError) {
@@ -80,7 +79,7 @@ class RoomSettingsRepository(
         }
 
     override suspend fun setTrackNotifications(trackType: TrackType, enabled: Boolean): AppResult<Unit> =
-        save(trackType.preferenceKey(), enabled)
+        savePreference(dao, dispatchers, trackType.preferenceKey(), enabled.toString())
 
     override suspend fun setApplicationNotifications(
         identity: AppIdentity,
@@ -91,7 +90,7 @@ class RoomSettingsRepository(
             if (preferences == null) {
                 dao.delete(key)
             } else {
-                dao.upsert(PreferenceEntity(key, encodeNotificationPreferences(preferences)))
+                dao.upsert(PreferenceEntity(key, preferences.encode()))
             }
         }
     }
@@ -100,79 +99,58 @@ class RoomSettingsRepository(
         suspendAppResultOf(::storageError) { dao.deleteForAccount(accountId.value) }
     }
 
-    private suspend fun save(key: String, enabled: Boolean): AppResult<Unit> = withContext(dispatchers.io) {
-        suspendAppResultOf(::storageError) { dao.upsert(PreferenceEntity(key, enabled.toString())) }
-    }
-
-    private suspend fun save(key: String, value: String): AppResult<Unit> = withContext(dispatchers.io) {
-        suspendAppResultOf(::storageError) { dao.upsert(PreferenceEntity(key, value)) }
-    }
-
-    private fun List<PreferenceEntity>.toSettings(): AppSettings {
-        val settings = associate { preference -> preference.key to preference.value }
-        val legacyTesting = settings[LEGACY_TESTING_NOTIFICATIONS]?.toBoolean() ?: true
-        return AppSettings(
-            privacyLockEnabled = settings[PRIVACY_LOCK].toBoolean(),
-            allowCellularMetadata = settings[ALLOW_CELLULAR_METADATA]?.toBoolean() ?: true,
-            themeMode = settings[THEME_MODE]
-                ?.let { value -> ThemeMode.entries.find { mode -> mode.name == value } }
-                ?: ThemeMode.SYSTEM,
-            notifications = NotificationPreferences(
-                internal = settings[INTERNAL_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-                closed = settings[CLOSED_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-                open = settings[OPEN_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
-                production = settings[PRODUCTION_NOTIFICATIONS].toBoolean(),
-            ),
-        )
-    }
-
-    private fun TrackType.preferenceKey(): String = when (this) {
-        TrackType.INTERNAL -> INTERNAL_NOTIFICATIONS
-        TrackType.CLOSED -> CLOSED_NOTIFICATIONS
-        TrackType.OPEN -> OPEN_NOTIFICATIONS
-        TrackType.PRODUCTION -> PRODUCTION_NOTIFICATIONS
-    }
-
-    private fun applicationKey(identity: AppIdentity): String =
-        "$APPLICATION_NOTIFICATIONS_PREFIX${identity.accountId.value}|${identity.packageName}"
-
-    private fun encodeNotificationPreferences(preferences: NotificationPreferences): String = JSONObject()
-        .put(INTERNAL_FIELD, preferences.internal)
-        .put(CLOSED_FIELD, preferences.closed)
-        .put(OPEN_FIELD, preferences.open)
-        .put(PRODUCTION_FIELD, preferences.production)
-        .toString()
-
-    private fun decodeNotificationPreferences(value: String): NotificationPreferences {
-        val json = JSONObject(value)
-        return NotificationPreferences(
-            internal = json.optBoolean(INTERNAL_FIELD, true),
-            closed = json.optBoolean(CLOSED_FIELD, true),
-            open = json.optBoolean(OPEN_FIELD, true),
-            production = json.optBoolean(PRODUCTION_FIELD, false),
-        )
-    }
-
-    private fun storageError(throwable: Throwable) = AppError(
-        code = AppErrorCode.STORAGE,
-        diagnosticMessage = "Settings storage operation failed",
-        cause = throwable,
-    )
-
-    companion object {
-        private const val PRIVACY_LOCK = "privacy_lock"
-        private const val PRIVACY_BACKGROUNDED_AT = "privacy_backgrounded_at"
-        private const val ALLOW_CELLULAR_METADATA = "allow_cellular_metadata"
-        private const val THEME_MODE = "theme_mode"
-        private const val LEGACY_TESTING_NOTIFICATIONS = "testing_notifications"
-        private const val INTERNAL_NOTIFICATIONS = "internal_notifications"
-        private const val CLOSED_NOTIFICATIONS = "closed_notifications"
-        private const val OPEN_NOTIFICATIONS = "open_notifications"
-        private const val PRODUCTION_NOTIFICATIONS = "production_notifications"
-        private const val APPLICATION_NOTIFICATIONS_PREFIX = "application_notifications:"
-        private const val INTERNAL_FIELD = "internal"
-        private const val CLOSED_FIELD = "closed"
-        private const val OPEN_FIELD = "open"
-        private const val PRODUCTION_FIELD = "production"
-    }
 }
+
+private suspend fun savePreference(
+    dao: PreferenceDao,
+    dispatchers: DispatchersProvider,
+    key: String,
+    value: String,
+): AppResult<Unit> = withContext(dispatchers.io) {
+    suspendAppResultOf(::storageError) { dao.upsert(PreferenceEntity(key, value)) }
+}
+
+private fun List<PreferenceEntity>.toSettings(): AppSettings {
+    val settings = associate { preference -> preference.key to preference.value }
+    val legacyTesting = settings[LEGACY_TESTING_NOTIFICATIONS]?.toBoolean() ?: true
+    return AppSettings(
+        privacyLockEnabled = settings[PRIVACY_LOCK].toBoolean(),
+        allowCellularMetadata = settings[ALLOW_CELLULAR_METADATA]?.toBoolean() ?: true,
+        themeMode = settings[THEME_MODE]
+            ?.let { value -> ThemeMode.entries.find { mode -> mode.name == value } }
+            ?: ThemeMode.SYSTEM,
+        notifications = NotificationPreferences(
+            internal = settings[INTERNAL_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
+            closed = settings[CLOSED_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
+            open = settings[OPEN_NOTIFICATIONS]?.toBoolean() ?: legacyTesting,
+            production = settings[PRODUCTION_NOTIFICATIONS].toBoolean(),
+        ),
+    )
+}
+
+private fun TrackType.preferenceKey(): String = when (this) {
+    TrackType.INTERNAL -> INTERNAL_NOTIFICATIONS
+    TrackType.CLOSED -> CLOSED_NOTIFICATIONS
+    TrackType.OPEN -> OPEN_NOTIFICATIONS
+    TrackType.PRODUCTION -> PRODUCTION_NOTIFICATIONS
+}
+
+private fun applicationKey(identity: AppIdentity): String =
+    "$APPLICATION_NOTIFICATIONS_PREFIX${identity.accountId.value}|${identity.packageName}"
+
+private fun storageError(throwable: Throwable) = AppError(
+    code = AppErrorCode.STORAGE,
+    diagnosticMessage = "Settings storage operation failed",
+    cause = throwable,
+)
+
+private const val PRIVACY_LOCK = "privacy_lock"
+private const val PRIVACY_BACKGROUNDED_AT = "privacy_backgrounded_at"
+private const val ALLOW_CELLULAR_METADATA = "allow_cellular_metadata"
+private const val THEME_MODE = "theme_mode"
+private const val LEGACY_TESTING_NOTIFICATIONS = "testing_notifications"
+private const val INTERNAL_NOTIFICATIONS = "internal_notifications"
+private const val CLOSED_NOTIFICATIONS = "closed_notifications"
+private const val OPEN_NOTIFICATIONS = "open_notifications"
+private const val PRODUCTION_NOTIFICATIONS = "production_notifications"
+private const val APPLICATION_NOTIFICATIONS_PREFIX = "application_notifications:"
