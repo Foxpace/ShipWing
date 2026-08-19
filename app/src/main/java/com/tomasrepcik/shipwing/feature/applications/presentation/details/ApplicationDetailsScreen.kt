@@ -2,9 +2,9 @@
 
 package com.tomasrepcik.shipwing.feature.applications.presentation.details
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,15 +14,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -31,6 +27,11 @@ import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.AppTile
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.StatusPill
+import com.tomasrepcik.shipwing.core.designsystem.StatusTone
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.NotificationOverride
@@ -48,22 +49,31 @@ fun ApplicationDetailsScreen(
 ) {
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(state.packageName) },
-                navigationIcon = {
-                    IconButton(onClick = { onAction(ApplicationDetailsAction.BackClicked) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ShipWingTopBar(
+                title = "App releases",
+                subtitle = state.packageName,
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                onNavigationClick = { onAction(ApplicationDetailsAction.BackClicked) },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                "Installed version: ${state.installedVersionCode ?: "Not installed"}",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppTile(state.packageName.substringAfterLast('.'))
+                    Text(
+                        state.packageName,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusPill(
+                        state.installedVersionCode?.let { version -> "v$version" } ?: "Not installed",
+                        if (state.installedVersionCode == null) StatusTone.NEUTRAL else StatusTone.SUCCESS,
+                    )
+                }
+            }
             NotificationRules(state, onAction)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -169,11 +179,14 @@ private fun NotificationRuleSwitch(label: String, checked: Boolean, onChanged: (
 
 @Composable
 private fun ReleaseList(releases: List<ReleaseBuild>, onAction: (ApplicationDetailsAction) -> Unit) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         items(releases, key = { release -> "${release.track}:${release.versionCode}" }) { release ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    .clickable { onAction(ApplicationDetailsAction.BuildClicked(release)) },
+            ShipWingCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onAction(ApplicationDetailsAction.BuildClicked(release)) },
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text(release.releaseName, style = MaterialTheme.typography.titleMedium)

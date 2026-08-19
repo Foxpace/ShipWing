@@ -22,7 +22,7 @@ class ShipWingEndToEndTest {
     private val downloadsRobot by lazy { DownloadsRobot(compose) }
 
     @Test
-    fun `Given a populated catalog when a user searches and opens a result then the selected identity is emitted`() {
+    fun givenAPopulatedCatalogWhenAUserSearchesAndOpensAResultThenTheSelectedIdentityIsEmitted() {
         // GIVEN
         val state = ApplicationsScenarioState(
             applications = listOf(
@@ -45,7 +45,7 @@ class ShipWingEndToEndTest {
     }
 
     @Test
-    fun `Given a downloaded downgrade when a user confirms installation then the reusable robot completes the flow`() {
+    fun givenADownloadedDowngradeWhenAUserConfirmsInstallationThenTheReusableRobotCompletesTheFlow() {
         // GIVEN
         val state = DownloadsScenarioState()
         compose.setContent { DownloadsScenario(state) }

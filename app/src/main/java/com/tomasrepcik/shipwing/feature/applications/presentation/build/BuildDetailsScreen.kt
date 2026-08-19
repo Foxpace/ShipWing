@@ -5,21 +5,20 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.build
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +26,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.AppTile
+import com.tomasrepcik.shipwing.core.designsystem.EmptyState
+import com.tomasrepcik.shipwing.core.designsystem.InfoRow
+import com.tomasrepcik.shipwing.core.designsystem.SectionHeading
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.StatusPill
+import com.tomasrepcik.shipwing.core.designsystem.StatusTone
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.BuildState
@@ -42,14 +49,13 @@ fun BuildDetailsScreen(
 ) {
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Build details") },
-                navigationIcon = {
-                    IconButton(onClick = { onAction(BuildDetailsAction.BackClicked) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ShipWingTopBar(
+                title = "Build details",
+                subtitle = state.build?.track,
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                onNavigationClick = { onAction(BuildDetailsAction.BackClicked) },
             )
         },
     ) { padding ->
@@ -62,7 +68,11 @@ fun BuildDetailsScreen(
                 onDownload = { onAction(BuildDetailsAction.DownloadClicked) },
                 modifier = Modifier.padding(padding),
             )
-            else -> Text(state.userMessage ?: "Build unavailable", modifier = Modifier.padding(padding).padding(24.dp))
+            else -> EmptyState(
+                title = "Build unavailable",
+                message = state.userMessage ?: "This build could not be loaded.",
+                modifier = Modifier.padding(padding),
+            )
         }
     }
     if (state.showCellularConfirmation) {
@@ -100,22 +110,27 @@ private fun BuildDetailsContent(
     modifier: Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        AppTile(build.applicationName)
         Text(build.applicationName, style = MaterialTheme.typography.headlineSmall)
         Text("${build.accountLabel} • ${build.track}")
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(build.releaseName, style = MaterialTheme.typography.titleLarge)
-                Text("Version code ${build.versionCode}")
-                Text("Status ${build.lifecycleStatus}")
-                Text("Compatibility ${build.state.name.lowercase()}")
+        ShipWingCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(build.releaseName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    StatusPill(build.state.displayLabel(), build.state.statusTone())
+                }
+                InfoRow("Version", build.versionCode.toString())
+                InfoRow("Status", build.lifecycleStatus.replaceFirstChar(Char::titlecase))
                 build.compatibilityExplanation?.let { explanation -> Text(explanation) }
             }
         }
-        Text("Release notes", style = MaterialTheme.typography.titleMedium)
-        Text(build.releaseNotes)
+        SectionHeading("Release notes")
+        ShipWingCard(Modifier.fillMaxWidth()) {
+            Text(build.releaseNotes, modifier = Modifier.padding(18.dp))
+        }
         userMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = onDownload,
@@ -126,6 +141,15 @@ private fun BuildDetailsContent(
             Text(if (isDownloading) "Starting…" else "Download")
         }
     }
+}
+
+private fun BuildState.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
+
+private fun BuildState.statusTone(): StatusTone = when (this) {
+    BuildState.AVAILABLE, BuildState.UPDATE -> StatusTone.ACCENT
+    BuildState.DOWNLOADED, BuildState.INSTALLED -> StatusTone.SUCCESS
+    BuildState.DOWNLOADING, BuildState.REINSTALL, BuildState.DOWNGRADE -> StatusTone.WARNING
+    BuildState.INCOMPATIBLE, BuildState.UNAVAILABLE, BuildState.FAILED -> StatusTone.ERROR
 }
 
 @Preview(showBackground = true)

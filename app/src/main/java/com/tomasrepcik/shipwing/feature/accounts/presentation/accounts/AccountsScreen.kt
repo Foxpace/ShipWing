@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,7 +34,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AccountProfile
 import com.tomasrepcik.shipwing.core.model.AccountType
@@ -61,9 +61,11 @@ fun AccountsScreen(
 ) {
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Accounts") },
+            ShipWingTopBar(
+                title = "Accounts",
+                subtitle = "Google Play access",
                 actions = {
                     IconButton(onClick = { onAction(AccountsAction.AddClicked) }) {
                         Icon(Icons.Default.Add, contentDescription = "Add account")
@@ -81,8 +83,8 @@ fun AccountsScreen(
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(state.accounts, key = { account -> account.id.value }) { account ->
                     AccountCard(account, onAction)
@@ -116,7 +118,7 @@ fun AccountsScreen(
 @Composable
 private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> Unit) {
     var label by remember(account.label) { mutableStateOf(account.label) }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    ShipWingCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

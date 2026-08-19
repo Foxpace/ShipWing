@@ -19,7 +19,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +26,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.NotificationStatus
@@ -39,7 +40,11 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val notificationRules = state.settings.notifications
-    Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { ShipWingTopBar("Settings", subtitle = "Privacy, appearance and updates") },
+    ) { padding ->
         if (state.isLoading) {
             LoadingState(Modifier.padding(padding))
         } else {
@@ -151,23 +156,25 @@ private fun ThemeModeSelector(
     selected: ThemeMode,
     onSelected: (ThemeMode) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("App theme", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Follow the device theme or always use light or dark appearance.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        ) {
-            ThemeMode.entries.forEachIndexed { index, themeMode ->
-                SegmentedButton(
-                    selected = themeMode == selected,
-                    onClick = { onSelected(themeMode) },
-                    shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                    label = { Text(themeMode.displayName()) },
-                )
+    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("App theme", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Follow the device theme or always use light or dark appearance.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                ThemeMode.entries.forEachIndexed { index, themeMode ->
+                    SegmentedButton(
+                        selected = themeMode == selected,
+                        onClick = { onSelected(themeMode) },
+                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                        label = { Text(themeMode.displayName()) },
+                    )
+                }
             }
         }
     }
@@ -196,19 +203,21 @@ private fun SettingSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

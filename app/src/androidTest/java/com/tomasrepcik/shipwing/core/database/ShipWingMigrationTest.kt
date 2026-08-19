@@ -16,7 +16,7 @@ class ShipWingMigrationTest {
     )
 
     @Test
-    fun `Given a version one database when migrated to version two then validation preserves existing rows`() {
+    fun givenAVersionOneDatabaseWhenMigratedToVersionTwoThenValidationPreservesExistingRows() {
         // GIVEN
         seedVersionOneDatabase()
 

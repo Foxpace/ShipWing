@@ -59,7 +59,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun `Given default settings when persisted then repository round trips global preferences`() = runBlocking {
+    fun givenDefaultSettingsWhenPersistedThenRepositoryRoundTripsGlobalPreferences() = runBlocking {
         // GIVEN
 
         // WHEN
@@ -78,7 +78,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun `Given an application override when removed then repository falls back to global rules`() = runBlocking {
+    fun givenAnApplicationOverrideWhenRemovedThenRepositoryFallsBackToGlobalRules() = runBlocking {
         // GIVEN
         val identity = AppIdentity(AccountId("account"), "com.example.app")
         val override = NotificationPreferences(
@@ -102,7 +102,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun `Given a background timestamp when consumed twice then the repository returns it only once`() = runBlocking {
+    fun givenABackgroundTimestampWhenConsumedTwiceThenTheRepositoryReturnsItOnlyOnce() = runBlocking {
         // GIVEN
         settingsSut.setPrivacyBackgroundedAt(42L)
 
@@ -116,7 +116,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun `Given an installation attempt when recorded then repositories store mapped history and safe diagnostics`() =
+    fun givenAnInstallationAttemptWhenRecordedThenRepositoriesStoreMappedHistoryAndSafeDiagnostics() =
         runBlocking {
             // GIVEN
             val identity = AppIdentity(AccountId("account"), "com.example.app")

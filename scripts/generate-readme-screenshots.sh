@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+adb_command="$android_sdk/platform-tools/adb"
+emulator_command="$android_sdk/emulator/emulator"
+avd_name="${SHIPWING_AVD:-Medium_Phone_API_36}"
+test_class="com.tomasrepcik.shipwing.feature.ReadmeScreenshotTest"
+output_directory="$repository_root/artwork/screenshots"
+started_emulator=false
+
+if [[ ! -x "$adb_command" ]]; then
+    echo "Android adb was not found at $adb_command" >&2
+    exit 1
+fi
+
+device_serial="${ANDROID_SERIAL:-}"
+if [[ -z "$device_serial" ]]; then
+    device_serial="$($adb_command devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
+fi
+
+if [[ -z "$device_serial" ]]; then
+    echo "Starting $avd_name for README screenshots..."
+    "$emulator_command" -avd "$avd_name" -no-window -no-audio -no-boot-anim -no-snapshot-save \
+        -gpu swiftshader_indirect >"${TMPDIR:-/tmp}/shipwing-readme-emulator.log" 2>&1 &
+    emulator_pid=$!
+    started_emulator=true
+    trap 'if [[ "$started_emulator" == true ]]; then kill "$emulator_pid" 2>/dev/null || true; fi' EXIT
+    $adb_command wait-for-device
+    device_serial="$($adb_command devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
+    for _ in $(seq 1 120); do
+        if [[ "$($adb_command -s "$device_serial" shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then
+            break
+        fi
+        sleep 1
+    done
+fi
+
+export ANDROID_SERIAL="$device_serial"
+mkdir -p "$output_directory"
+for screenshot in applications-light.png build-light.png settings-dark.png; do
+    "$adb_command" -s "$device_serial" shell rm -f "/sdcard/Pictures/ShipWing/$screenshot"
+done
+
+"$repository_root/gradlew" :app:connectedDebugAndroidTest \
+    -Pandroid.testInstrumentationRunnerArguments.class="$test_class"
+
+for screenshot in applications-light.png build-light.png settings-dark.png; do
+    "$adb_command" -s "$device_serial" pull "/sdcard/Pictures/ShipWing/$screenshot" \
+        "$output_directory/$screenshot" >/dev/null
+    echo "Wrote artwork/screenshots/$screenshot"
+done
+
+if [[ "$started_emulator" == true ]]; then
+    "$adb_command" -s "$device_serial" emu kill >/dev/null 2>&1 || true
+    started_emulator=false
+fi

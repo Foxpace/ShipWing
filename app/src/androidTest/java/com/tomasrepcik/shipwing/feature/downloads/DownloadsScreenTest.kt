@@ -16,7 +16,7 @@ class DownloadsScreenTest {
     private val robot by lazy { DownloadsRobot(compose) }
 
     @Test
-    fun `Given a pending downgrade when rendered then the robot finds the destructive warning`() {
+    fun givenAPendingDowngradeWhenRenderedThenTheRobotFindsTheDestructiveWarning() {
         // GIVEN
         compose.setContent {
             ShipWingTheme {

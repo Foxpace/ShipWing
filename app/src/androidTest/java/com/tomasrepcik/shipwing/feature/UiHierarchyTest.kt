@@ -29,7 +29,7 @@ class UiHierarchyTest {
     val compose = createAndroidComposeRule<ComposeTestActivity>()
 
     @Test
-    fun `Given the settings screen when rendered then screen section and item levels are distinct`() {
+    fun givenTheSettingsScreenWhenRenderedThenScreenSectionAndItemLevelsAreDistinct() {
         // GIVEN
         compose.setContent {
             ShipWingTheme {
@@ -64,7 +64,7 @@ class UiHierarchyTest {
     }
 
     @Test
-    fun `Given the applications screen when rendered then package and account actions are distinct`() {
+    fun givenTheApplicationsScreenWhenRenderedThenPackageAndAccountActionsAreDistinct() {
         // GIVEN
         compose.setContent {
             ShipWingTheme {
@@ -85,7 +85,7 @@ class UiHierarchyTest {
     }
 
     @Test
-    fun `Given light and dark themes when rendered together then light has greater surface luminance`() {
+    fun givenLightAndDarkThemesWhenRenderedTogetherThenLightHasGreaterSurfaceLuminance() {
         // GIVEN
         compose.setContent {
             Row(Modifier.fillMaxSize()) {

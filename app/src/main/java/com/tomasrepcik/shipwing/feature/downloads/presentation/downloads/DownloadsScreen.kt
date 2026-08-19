@@ -4,23 +4,32 @@ package com.tomasrepcik.shipwing.feature.downloads.presentation.downloads
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.AppTile
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
@@ -36,13 +45,20 @@ fun DownloadsScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text("Downloads") }) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { ShipWingTopBar("Downloads", subtitle = "Encrypted on this device") },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                "Encrypted storage: ${formatBytes(state.storageBytes)}",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppTile("Storage", icon = Icons.Outlined.Lock)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Protected storage", style = MaterialTheme.typography.titleSmall)
+                        Text("APKs remain private and encrypted", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(formatBytes(state.storageBytes), style = MaterialTheme.typography.labelLarge)
+                }
+            }
             when {
                 state.isLoading -> LoadingState()
                 state.downloads.isEmpty() -> EmptyState(
@@ -75,13 +91,16 @@ fun DownloadsScreen(
 
 @Composable
 private fun DownloadList(downloads: List<DownloadRecord>, onAction: (DownloadsAction) -> Unit) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         items(downloads, key = DownloadRecord::id) { download ->
             DownloadCard(
                 download = download,
                 onDelete = { onAction(DownloadsAction.DeleteClicked(download.id)) },
                 onInstall = { onAction(DownloadsAction.InstallClicked(download.id)) },
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier,
             )
         }
     }
