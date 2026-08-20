@@ -40,16 +40,27 @@ fi
 
 export ANDROID_SERIAL="$device_serial"
 mkdir -p "$output_directory"
-for screenshot in applications-light.png build-light.png settings-dark.png; do
-    "$adb_command" -s "$device_serial" shell rm -f "/sdcard/Pictures/ShipWing/$screenshot"
-done
 
 "$repository_root/gradlew" :app:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.class="$test_class"
 
 for screenshot in applications-light.png build-light.png settings-dark.png; do
-    "$adb_command" -s "$device_serial" pull "/sdcard/Pictures/ShipWing/$screenshot" \
-        "$output_directory/$screenshot" >/dev/null
+    screenshot_stem="${screenshot%.png}"
+    device_screenshot="$($adb_command -s "$device_serial" shell \
+        "find /sdcard/Pictures/ShipWing -type f -name '${screenshot_stem}*.png' -size +0c -print" \
+        | tr -d '\r' | tail -n 1)"
+    if [[ -z "$device_screenshot" ]]; then
+        echo "No non-empty screenshot was generated: $screenshot" >&2
+        exit 1
+    fi
+    temporary_screenshot="$(mktemp "${TMPDIR:-/tmp}/shipwing-screenshot.XXXXXX")"
+    "$adb_command" -s "$device_serial" pull "$device_screenshot" \
+        "$temporary_screenshot" >/dev/null
+    if [[ ! -s "$temporary_screenshot" ]]; then
+        echo "Generated screenshot is empty: $screenshot" >&2
+        exit 1
+    fi
+    mv "$temporary_screenshot" "$output_directory/$screenshot"
     echo "Wrote artwork/screenshots/$screenshot"
 done
 

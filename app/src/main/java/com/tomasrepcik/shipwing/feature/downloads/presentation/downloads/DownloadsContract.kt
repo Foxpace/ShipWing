@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.downloads.presentation.downloads
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
 
 data class DownloadsUiState(
@@ -9,7 +10,7 @@ data class DownloadsUiState(
     val storageBytes: Long = 0,
     val pendingDowngradeId: String? = null,
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface DownloadsAction {
@@ -21,5 +22,5 @@ sealed interface DownloadsAction {
 }
 
 sealed interface DownloadsEffect {
-    data class ShowMessage(val message: String) : DownloadsEffect
+    data class ShowMessage(val message: UiText) : DownloadsEffect
 }

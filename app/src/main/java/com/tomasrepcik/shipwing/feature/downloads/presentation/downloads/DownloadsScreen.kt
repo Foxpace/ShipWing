@@ -2,6 +2,7 @@
 
 package com.tomasrepcik.shipwing.feature.downloads.presentation.downloads
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,20 +23,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
 import com.tomasrepcik.shipwing.core.model.DownloadState
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.components.DownloadCard
-import java.util.Locale
 
 @Composable
 fun DownloadsScreen(
@@ -43,27 +47,42 @@ fun DownloadsScreen(
     onAction: (DownloadsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ShipWingTopBar("Downloads", subtitle = "Encrypted on this device") },
+        topBar = {
+            ShipWingTopBar(
+                stringResource(R.string.downloads_title),
+                subtitle = stringResource(R.string.downloads_subtitle),
+            )
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppTile("Storage", icon = Icons.Outlined.Lock)
+                    AppTile(stringResource(R.string.downloads_protected_storage), icon = Icons.Outlined.Lock)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Protected storage", style = MaterialTheme.typography.titleSmall)
-                        Text("APKs remain private and encrypted", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(R.string.downloads_protected_storage),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.downloads_protected_storage_description),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    Text(formatBytes(state.storageBytes), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        Formatter.formatShortFileSize(context, state.storageBytes),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
             when {
                 state.isLoading -> LoadingState()
                 state.downloads.isEmpty() -> EmptyState(
-                    title = "No downloads",
-                    message = state.userMessage ?: "Builds you download will appear here.",
+                    title = stringResource(R.string.downloads_empty_title),
+                    message = state.userMessage?.localized() ?: stringResource(R.string.downloads_empty_message),
                 )
                 else -> DownloadList(state.downloads, onAction)
             }
@@ -72,18 +91,21 @@ fun DownloadsScreen(
     if (state.pendingDowngradeId != null) {
         AlertDialog(
             onDismissRequest = { onAction(DownloadsAction.DowngradeCancelled) },
-            title = { Text("Uninstall current app?") },
+            title = { Text(stringResource(R.string.downloads_downgrade_title)) },
             text = {
                 Text(
-                    "Installing this older build requires uninstalling the current app. " +
-                        "All locally stored app data may be deleted. ShipWing cannot undo this action.",
+                    stringResource(R.string.downloads_downgrade_message),
                 )
             },
             confirmButton = {
-                Button(onClick = { onAction(DownloadsAction.DowngradeConfirmed) }) { Text("Uninstall and install") }
+                Button(onClick = { onAction(DownloadsAction.DowngradeConfirmed) }) {
+                    Text(stringResource(R.string.downloads_uninstall_and_install))
+                }
             },
             dismissButton = {
-                TextButton(onClick = { onAction(DownloadsAction.DowngradeCancelled) }) { Text("Cancel") }
+                TextButton(onClick = { onAction(DownloadsAction.DowngradeCancelled) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -105,16 +127,6 @@ private fun DownloadList(downloads: List<DownloadRecord>, onAction: (DownloadsAc
         }
     }
 }
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= GIBIBYTE -> String.format(Locale.ROOT, "%.1f GiB", bytes.toDouble() / GIBIBYTE)
-    bytes >= MEBIBYTE -> String.format(Locale.ROOT, "%.1f MiB", bytes.toDouble() / MEBIBYTE)
-    else -> String.format(Locale.ROOT, "%.1f KiB", bytes.toDouble() / KIBIBYTE)
-}
-
-private const val KIBIBYTE = 1024L
-private const val MEBIBYTE = KIBIBYTE * 1024
-private const val GIBIBYTE = MEBIBYTE * 1024
 
 @Preview(showBackground = true)
 @Composable

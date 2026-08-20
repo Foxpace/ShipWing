@@ -16,6 +16,7 @@ ShipWing is read-only toward Google Play Console. It never uploads artifacts, ch
 
 - Android 10 (API 29) and newer
 - Phones and tablets
+- English and Slovak UI, selected from the device or per-app language preference, with English as the fallback
 - No ShipWing-operated backend
 - All credentials, metadata, preferences, downloads, and history remain on the device
 - Keep the system splash screen visible until secure local storage and startup settings are ready; do not show an intermediate in-app loading screen.

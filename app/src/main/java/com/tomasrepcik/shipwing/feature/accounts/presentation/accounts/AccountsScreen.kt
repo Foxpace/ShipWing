@@ -41,14 +41,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AccountProfile
 import com.tomasrepcik.shipwing.core.model.AccountType
@@ -64,11 +67,11 @@ fun AccountsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShipWingTopBar(
-                title = "Accounts",
-                subtitle = "Google Play access",
+                title = stringResource(R.string.accounts_title),
+                subtitle = stringResource(R.string.accounts_subtitle),
                 actions = {
                     IconButton(onClick = { onAction(AccountsAction.AddClicked) }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add account")
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.action_add_account))
                     }
                 },
             )
@@ -77,8 +80,8 @@ fun AccountsScreen(
         when {
             state.isLoading -> LoadingState(Modifier.padding(padding))
             state.accounts.isEmpty() -> EmptyState(
-                title = "No accounts",
-                message = state.userMessage ?: "Connect Google Play Console access to begin.",
+                title = stringResource(R.string.accounts_empty_title),
+                message = state.userMessage?.localized() ?: stringResource(R.string.accounts_empty_message),
                 modifier = Modifier.padding(padding),
             )
             else -> LazyColumn(
@@ -96,7 +99,7 @@ fun AccountsScreen(
     if (pendingRemoval != null) {
         AlertDialog(
             onDismissRequest = { onAction(AccountsAction.RemoveCancelled) },
-            title = { Text("Remove ${pendingRemoval.label}?") },
+            title = { Text(stringResource(R.string.account_remove_title, pendingRemoval.label)) },
             text = {
                 Text(
                     removalMessage(pendingRemoval.type),
@@ -106,10 +109,12 @@ fun AccountsScreen(
                 Button(
                     onClick = { onAction(AccountsAction.RemoveConfirmed) },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) { Text("Remove") }
+                ) { Text(stringResource(R.string.action_remove)) }
             },
             dismissButton = {
-                TextButton(onClick = { onAction(AccountsAction.RemoveCancelled) }) { Text("Cancel") }
+                TextButton(onClick = { onAction(AccountsAction.RemoveCancelled) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -134,7 +139,13 @@ private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> U
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "${account.type.displayName()} · ${if (account.isConnected) "Connected" else "Disconnected"}",
+                        stringResource(
+                            R.string.account_summary,
+                            account.type.displayName(),
+                            stringResource(
+                                if (account.isConnected) R.string.account_connected else R.string.account_disconnected,
+                            ),
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -144,8 +155,8 @@ private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> U
             OutlinedTextField(
                 value = label,
                 onValueChange = { value -> label = value },
-                label = { Text("Display name") },
-                supportingText = { Text("The account email cannot be changed.") },
+                label = { Text(stringResource(R.string.account_display_name)) },
+                supportingText = { Text(stringResource(R.string.account_email_immutable)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -154,7 +165,7 @@ private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> U
                 enabled = label.isNotBlank() && label.trim() != account.label,
                 modifier = Modifier.align(Alignment.End),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
     }
@@ -191,11 +202,11 @@ private fun AccountMenu(account: AccountProfile, onAction: (AccountsAction) -> U
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Account options")
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.account_options))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text("Remove account", color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.account_remove), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = {
                     Icon(
                         Icons.Default.Delete,
@@ -212,16 +223,16 @@ private fun AccountMenu(account: AccountProfile, onAction: (AccountsAction) -> U
     }
 }
 
+@Composable
 private fun AccountType.displayName(): String = when (this) {
-    AccountType.GOOGLE -> "Google"
-    AccountType.SERVICE_ACCOUNT -> "Service account"
+    AccountType.GOOGLE -> stringResource(R.string.account_type_google)
+    AccountType.SERVICE_ACCOUNT -> stringResource(R.string.account_type_service)
 }
 
+@Composable
 private fun removalMessage(type: AccountType): String = when (type) {
-    AccountType.GOOGLE -> "ShipWing will revoke Google access, then delete this account's credentials, metadata, " +
-        "favorites, downloads, preferences, and history."
-    AccountType.SERVICE_ACCOUNT -> "ShipWing will delete this account's local credentials, metadata, favorites, " +
-        "downloads, preferences, and history. The key remains active in Google Cloud."
+    AccountType.GOOGLE -> stringResource(R.string.account_remove_google_message)
+    AccountType.SERVICE_ACCOUNT -> stringResource(R.string.account_remove_service_message)
 }
 
 @Preview(showBackground = true)

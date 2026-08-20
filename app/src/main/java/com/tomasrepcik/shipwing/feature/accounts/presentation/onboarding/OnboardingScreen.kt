@@ -23,12 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.localized
 
 @Composable
 fun OnboardingScreen(
@@ -41,8 +44,8 @@ fun OnboardingScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShipWingTopBar(
-                title = "Add account",
-                subtitle = "Choose how to connect",
+                title = stringResource(R.string.onboarding_title),
+                subtitle = stringResource(R.string.onboarding_subtitle),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(OnboardingAction.BackClicked) },
             )
@@ -66,9 +69,12 @@ private fun GoogleAccountOption(state: OnboardingUiState, onAction: (OnboardingA
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppTile("G", icon = Icons.Outlined.AccountCircle)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Google account", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Sign in with Android Publisher and Play Developer Reporting access.",
+                        stringResource(R.string.onboarding_google_account),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        stringResource(R.string.onboarding_google_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -78,7 +84,13 @@ private fun GoogleAccountOption(state: OnboardingUiState, onAction: (OnboardingA
                 onClick = { onAction(OnboardingAction.ConnectGoogleAccountClicked) },
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (state.isSaving) "Authorizing…" else "Continue with Google") }
+            ) {
+                Text(
+                    stringResource(
+                        if (state.isSaving) R.string.action_authorizing else R.string.action_continue_with_google,
+                    ),
+                )
+            }
         }
     }
 }
@@ -90,9 +102,12 @@ private fun ServiceAccountOption(state: OnboardingUiState, onAction: (Onboarding
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppTile("S", icon = Icons.Outlined.Key)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Service account", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Import a JSON key. ShipWing encrypts it before storage.",
+                        stringResource(R.string.onboarding_service_account),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        stringResource(R.string.onboarding_service_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -101,21 +116,23 @@ private fun ServiceAccountOption(state: OnboardingUiState, onAction: (Onboarding
             OutlinedTextField(
                 value = state.serviceAccountJson,
                 onValueChange = { value -> onAction(OnboardingAction.ServiceAccountJsonChanged(value)) },
-                label = { Text("Credential JSON") },
+                label = { Text(stringResource(R.string.onboarding_credential_json)) },
                 minLines = 6,
                 modifier = Modifier.fillMaxWidth(),
-                supportingText = state.userMessage?.let { message -> ({ Text(message) }) },
+                supportingText = state.userMessage?.let { message -> ({ Text(message.localized()) }) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onAction(OnboardingAction.ServiceAccountFilePickerClicked) },
                     modifier = Modifier.weight(1f),
-                ) { Text("Choose file") }
+                ) { Text(stringResource(R.string.action_choose_file)) }
                 Button(
                     onClick = { onAction(OnboardingAction.ImportServiceAccountClicked) },
                     enabled = state.serviceAccountJson.isNotBlank() && !state.isSaving,
                     modifier = Modifier.weight(1f),
-                ) { Text(if (state.isSaving) "Saving…" else "Import") }
+                ) {
+                    Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.action_import))
+                }
             }
         }
     }

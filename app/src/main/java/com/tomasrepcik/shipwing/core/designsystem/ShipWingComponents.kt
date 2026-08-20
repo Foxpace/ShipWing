@@ -27,9 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 
 @Composable
 fun ShipWingTopBar(
@@ -58,7 +60,7 @@ fun ShipWingTopBar(
         navigationIcon = {
             if (navigationIcon != null && onNavigationClick != null) {
                 IconButton(onClick = onNavigationClick) {
-                    Icon(navigationIcon, contentDescription = "Back")
+                    Icon(navigationIcon, contentDescription = stringResource(R.string.action_back))
                 }
             }
         },

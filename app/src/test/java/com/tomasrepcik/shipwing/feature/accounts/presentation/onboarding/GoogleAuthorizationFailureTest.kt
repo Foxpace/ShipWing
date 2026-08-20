@@ -1,7 +1,9 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding
 
 import com.google.android.gms.common.api.CommonStatusCodes
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.core.common.uiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,7 +21,7 @@ class GoogleAuthorizationFailureTest {
         // THEN
         assertEquals(AppErrorCode.UNKNOWN, failure.code)
         assertTrue(failure.isRetryable)
-        assertEquals("Google authorization is temporarily unavailable. Please try again.", failure.message)
+        assertEquals(uiText(R.string.google_auth_internal_error), failure.message)
     }
 
     @Test

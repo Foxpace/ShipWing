@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation.build
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 
 data class BuildDetailsUiState(
@@ -9,7 +10,7 @@ data class BuildDetailsUiState(
     val build: ReleaseBuild? = null,
     val showCellularConfirmation: Boolean = false,
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface BuildDetailsAction {
@@ -23,5 +24,5 @@ sealed interface BuildDetailsAction {
 sealed interface BuildDetailsEffect {
     data object NavigateBack : BuildDetailsEffect
     data object NavigateToDownloads : BuildDetailsEffect
-    data class ShowMessage(val message: String) : BuildDetailsEffect
+    data class ShowMessage(val message: UiText) : BuildDetailsEffect
 }

@@ -2,7 +2,9 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.applications
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.feature.applications.domain.repository.CatalogRepository
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
@@ -114,7 +116,9 @@ class ApplicationsViewModel(
                 is AppResult.Success -> {
                     val failures = result.value.failedAccountLabels
                     if (failures.isNotEmpty()) {
-                        _effects.send(ApplicationsEffect.ShowMessage("Some accounts could not be refreshed."))
+                        _effects.send(
+                            ApplicationsEffect.ShowMessage(uiText(R.string.applications_refresh_partial_failure)),
+                        )
                     }
                     _state.update { state -> state.copy(isRefreshing = false) }
                 }
@@ -132,7 +136,7 @@ class ApplicationsViewModel(
     private fun toggleFavorite(action: ApplicationsAction.FavoriteClicked) {
         viewModelScope.launch {
             if (catalog.toggleFavorite(action.identity) is AppResult.Failure) {
-                _effects.send(ApplicationsEffect.ShowMessage("Favorite could not be updated."))
+                _effects.send(ApplicationsEffect.ShowMessage(uiText(R.string.applications_favorite_update_failed)))
             }
         }
     }
@@ -146,7 +150,7 @@ class ApplicationsViewModel(
                     state.copy(showManualPackageDialog = false, manualPackageName = "")
                 }
                 is AppResult.Failure -> _effects.send(
-                    ApplicationsEffect.ShowMessage("Enter a valid Android package name."),
+                    ApplicationsEffect.ShowMessage(uiText(R.string.applications_invalid_package)),
                 )
             }
         }

@@ -22,8 +22,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
@@ -34,6 +37,7 @@ import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
 import com.tomasrepcik.shipwing.core.designsystem.StatusTone
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.BuildState
@@ -52,7 +56,7 @@ fun BuildDetailsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShipWingTopBar(
-                title = "Build details",
+                title = stringResource(R.string.build_title),
                 subtitle = state.build?.track,
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(BuildDetailsAction.BackClicked) },
@@ -69,8 +73,8 @@ fun BuildDetailsScreen(
                 modifier = Modifier.padding(padding),
             )
             else -> EmptyState(
-                title = "Build unavailable",
-                message = state.userMessage ?: "This build could not be loaded.",
+                title = stringResource(R.string.build_unavailable_title),
+                message = state.userMessage?.localized() ?: stringResource(R.string.build_unavailable_message),
                 modifier = Modifier.padding(padding),
             )
         }
@@ -80,22 +84,24 @@ fun BuildDetailsScreen(
         val knownSize = state.build?.downloadSizeBytes?.let { bytes -> Formatter.formatFileSize(context, bytes) }
         AlertDialog(
             onDismissRequest = { onAction(BuildDetailsAction.CellularDownloadCancelled) },
-            title = { Text("Download over mobile data?") },
+            title = { Text(stringResource(R.string.build_download_mobile_title)) },
             text = {
                 Text(
                     listOfNotNull(
-                        knownSize?.let { size -> "Known download size: $size." },
-                        "This one-time approval applies only to this build download.",
+                        knownSize?.let { size -> stringResource(R.string.build_known_download_size, size) },
+                        stringResource(R.string.build_mobile_approval_message),
                     ).joinToString(" "),
                 )
             },
             confirmButton = {
                 TextButton(onClick = { onAction(BuildDetailsAction.CellularDownloadConfirmed) }) {
-                    Text("Download once")
+                    Text(stringResource(R.string.action_download_once))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { onAction(BuildDetailsAction.CellularDownloadCancelled) }) { Text("Cancel") }
+                TextButton(onClick = { onAction(BuildDetailsAction.CellularDownloadCancelled) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -105,7 +111,7 @@ fun BuildDetailsScreen(
 private fun BuildDetailsContent(
     build: ReleaseBuild,
     isDownloading: Boolean,
-    userMessage: String?,
+    userMessage: UiText?,
     onDownload: () -> Unit,
     modifier: Modifier,
 ) {
@@ -115,35 +121,60 @@ private fun BuildDetailsContent(
     ) {
         AppTile(build.applicationName)
         Text(build.applicationName, style = MaterialTheme.typography.headlineSmall)
-        Text("${build.accountLabel} • ${build.track}")
+        Text(stringResource(R.string.build_account_track, build.accountLabel, build.track))
         ShipWingCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(build.releaseName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     StatusPill(build.state.displayLabel(), build.state.statusTone())
                 }
-                InfoRow("Version", build.versionCode.toString())
-                InfoRow("Status", build.lifecycleStatus.replaceFirstChar(Char::titlecase))
+                InfoRow(stringResource(R.string.build_version), build.versionCode.toString())
+                InfoRow(
+                    stringResource(R.string.build_status),
+                    build.lifecycleStatus.replaceFirstChar(Char::titlecase),
+                )
                 build.compatibilityExplanation?.let { explanation -> Text(explanation) }
             }
         }
-        SectionHeading("Release notes")
-        ShipWingCard(Modifier.fillMaxWidth()) {
-            Text(build.releaseNotes, modifier = Modifier.padding(18.dp))
+        SectionHeading(stringResource(R.string.build_release_notes))
+        val releaseNotesFallback = stringResource(R.string.build_no_release_notes)
+        val releaseNotes = if (build.releaseNotes.isBlank() || build.releaseNotes == LEGACY_NO_RELEASE_NOTES) {
+            releaseNotesFallback
+        } else {
+            build.releaseNotes
         }
-        userMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
+        ShipWingCard(Modifier.fillMaxWidth()) {
+            Text(releaseNotes, modifier = Modifier.padding(18.dp))
+        }
+        userMessage?.let { message -> Text(message.localized(), color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = onDownload,
             enabled = build.state != BuildState.INCOMPATIBLE && build.state != BuildState.UNAVAILABLE &&
                 !isDownloading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (isDownloading) "Starting…" else "Download")
+            Text(stringResource(if (isDownloading) R.string.action_starting else R.string.action_download))
         }
     }
 }
 
-private fun BuildState.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
+private const val LEGACY_NO_RELEASE_NOTES = "No release notes provided"
+
+@Composable
+private fun BuildState.displayLabel(): String = stringResource(
+    when (this) {
+        BuildState.AVAILABLE -> R.string.build_state_available
+        BuildState.DOWNLOADING -> R.string.build_state_downloading
+        BuildState.DOWNLOADED -> R.string.build_state_downloaded
+        BuildState.INSTALLED -> R.string.build_state_installed
+        BuildState.UPDATE -> R.string.build_state_update
+        BuildState.REINSTALL -> R.string.build_state_reinstall
+        BuildState.DOWNGRADE -> R.string.build_state_downgrade
+        BuildState.INCOMPATIBLE -> R.string.build_state_incompatible
+        BuildState.UNAVAILABLE -> R.string.build_state_unavailable
+        BuildState.FAILED -> R.string.build_state_failed
+    },
+)
 
 private fun BuildState.statusTone(): StatusTone = when (this) {
     BuildState.AVAILABLE, BuildState.UPDATE -> StatusTone.ACCENT

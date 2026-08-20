@@ -3,7 +3,9 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.build
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
@@ -54,7 +56,9 @@ class BuildDetailsViewModel(
                 is AppResult.Success -> {
                     val build = cached.value
                     if (build == null) {
-                        _state.update { state -> state.copy(isLoading = false, userMessage = "Build unavailable.") }
+                        _state.update { state ->
+                            state.copy(isLoading = false, userMessage = uiText(R.string.build_unavailable_title))
+                        }
                     } else if (build.artifactUrls.isEmpty()) {
                         resolveArtifacts()
                     } else {

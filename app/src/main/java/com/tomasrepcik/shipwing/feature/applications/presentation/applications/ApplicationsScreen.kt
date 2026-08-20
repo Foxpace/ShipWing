@@ -39,12 +39,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.ApplicationSummary
@@ -61,17 +64,23 @@ fun ApplicationsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShipWingTopBar(
-                title = "ShipWing",
-                subtitle = "Your Google Play testing builds",
+                title = stringResource(R.string.app_name),
+                subtitle = stringResource(R.string.applications_subtitle),
                 actions = {
                     IconButton(onClick = { onAction(ApplicationsAction.RefreshClicked) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh applications")
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.action_refresh_applications),
+                        )
                     }
                     IconButton(onClick = { onAction(ApplicationsAction.AddManualPackageClicked) }) {
-                        Icon(Icons.Outlined.Edit, contentDescription = "Enter package name")
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.action_enter_package_name),
+                        )
                     }
                     IconButton(onClick = { onAction(ApplicationsAction.AddAccountClicked) }) {
-                        Icon(Icons.Outlined.PersonAdd, contentDescription = "Add account")
+                        Icon(Icons.Outlined.PersonAdd, contentDescription = stringResource(R.string.action_add_account))
                     }
                 },
             )
@@ -86,7 +95,7 @@ fun ApplicationsScreen(
                 TextField(
                     value = state.query,
                     onValueChange = { value -> onAction(ApplicationsAction.QueryChanged(value)) },
-                    placeholder = { Text("Search name or package") },
+                    placeholder = { Text(stringResource(R.string.applications_search_hint)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(20.dp),
@@ -102,8 +111,9 @@ fun ApplicationsScreen(
                 when {
                     state.isLoading -> LoadingState()
                     state.visibleApplications.isEmpty() -> EmptyState(
-                        title = "No applications",
-                        message = state.userMessage ?: "Add an account or change the current filters.",
+                        title = stringResource(R.string.applications_empty_title),
+                        message = state.userMessage?.localized()
+                            ?: stringResource(R.string.applications_empty_message),
                     )
                     else -> ApplicationList(state, onAction)
                 }
@@ -117,13 +127,13 @@ fun ApplicationsScreen(
 private fun ManualPackageDialog(state: ApplicationsUiState, onAction: (ApplicationsAction) -> Unit) {
     var accountsExpanded by remember { mutableStateOf(false) }
     val selectedLabel = state.availableAccounts.firstOrNull { (id) -> id == state.manualAccountId }?.second
-        ?: "Choose account"
+        ?: stringResource(R.string.applications_choose_account)
     AlertDialog(
         onDismissRequest = { onAction(ApplicationsAction.ManualPackageCancelled) },
-        title = { Text("Add package name") },
+        title = { Text(stringResource(R.string.applications_add_package_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Use this when Google Play discovery is incomplete.")
+                Text(stringResource(R.string.applications_add_package_message))
                 TextButton(onClick = { accountsExpanded = true }) { Text(selectedLabel) }
                 DropdownMenu(expanded = accountsExpanded, onDismissRequest = { accountsExpanded = false }) {
                     state.availableAccounts.forEach { (id, label) ->
@@ -139,7 +149,7 @@ private fun ManualPackageDialog(state: ApplicationsUiState, onAction: (Applicati
                 OutlinedTextField(
                     value = state.manualPackageName,
                     onValueChange = { value -> onAction(ApplicationsAction.ManualPackageChanged(value)) },
-                    label = { Text("Package name") },
+                    label = { Text(stringResource(R.string.applications_package_name)) },
                     singleLine = true,
                 )
             }
@@ -148,10 +158,12 @@ private fun ManualPackageDialog(state: ApplicationsUiState, onAction: (Applicati
             TextButton(
                 onClick = { onAction(ApplicationsAction.ManualPackageConfirmed) },
                 enabled = state.manualAccountId != null && state.manualPackageName.isNotBlank(),
-            ) { Text("Add") }
+            ) { Text(stringResource(R.string.action_add)) }
         },
         dismissButton = {
-            TextButton(onClick = { onAction(ApplicationsAction.ManualPackageCancelled) }) { Text("Cancel") }
+            TextButton(onClick = { onAction(ApplicationsAction.ManualPackageCancelled) }) {
+                Text(stringResource(R.string.action_cancel))
+            }
         },
     )
 }
@@ -167,7 +179,7 @@ private fun FilterControls(state: ApplicationsUiState, onAction: (ApplicationsAc
             FilterChip(
                 selected = state.favoritesOnly,
                 onClick = { onAction(ApplicationsAction.FavoritesOnlyChanged(!state.favoritesOnly)) },
-                label = { Text("Favorites") },
+                label = { Text(stringResource(R.string.applications_favorites)) },
                 leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) },
             )
         }
@@ -189,7 +201,7 @@ private fun FilterControls(state: ApplicationsUiState, onAction: (ApplicationsAc
             FilterChip(
                 selected = state.newBuildsOnly,
                 onClick = { onAction(ApplicationsAction.NewBuildsOnlyChanged(!state.newBuildsOnly)) },
-                label = { Text("New builds") },
+                label = { Text(stringResource(R.string.applications_new_builds)) },
             )
         }
         item { AccountFilter(state, onAction) }
@@ -201,11 +213,12 @@ private fun FilterControls(state: ApplicationsUiState, onAction: (ApplicationsAc
 @Composable
 private fun AccountFilter(state: ApplicationsUiState, onAction: (ApplicationsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val label = state.availableAccounts.firstOrNull { (id) -> id == state.accountFilter }?.second ?: "All accounts"
+    val label = state.availableAccounts.firstOrNull { (id) -> id == state.accountFilter }?.second
+        ?: stringResource(R.string.applications_all_accounts)
     TextButton(onClick = { expanded = true }) { Text(label) }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
-            text = { Text("All accounts") },
+            text = { Text(stringResource(R.string.applications_all_accounts)) },
             onClick = {
                 expanded = false
                 onAction(ApplicationsAction.AccountFilterChanged(null))
@@ -226,7 +239,9 @@ private fun AccountFilter(state: ApplicationsUiState, onAction: (ApplicationsAct
 @Composable
 private fun SortMenu(state: ApplicationsUiState, onAction: (ApplicationsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    TextButton(onClick = { expanded = true }) { Text("Sort: ${state.sort.displayLabel()}") }
+    TextButton(onClick = { expanded = true }) {
+        Text(stringResource(R.string.applications_sort, state.sort.displayLabel()))
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         ApplicationSort.entries.forEach { sort ->
             DropdownMenuItem(
@@ -243,7 +258,9 @@ private fun SortMenu(state: ApplicationsUiState, onAction: (ApplicationsAction) 
 @Composable
 private fun GroupMenu(state: ApplicationsUiState, onAction: (ApplicationsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    TextButton(onClick = { expanded = true }) { Text("Group: ${state.group.displayLabel()}") }
+    TextButton(onClick = { expanded = true }) {
+        Text(stringResource(R.string.applications_group, state.group.displayLabel()))
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         ApplicationGroup.entries.forEach { group ->
             DropdownMenuItem(
@@ -262,16 +279,17 @@ private fun ApplicationList(
     state: ApplicationsUiState,
     onAction: (ApplicationsAction) -> Unit,
 ) {
+    val groupedApplications = state.visibleApplications.groupBy(state::groupKey)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        state.visibleApplications.groupBy(state::groupLabel).forEach { (group, applications) ->
+        groupedApplications.forEach { (group, applications) ->
             if (group != null) {
                 item(key = "header:$group") {
                     Text(
-                        group,
+                        group.displayLabel(),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -288,16 +306,6 @@ private fun ApplicationList(
         }
     }
 }
-
-private fun InstalledFilter.displayLabel(): String = when (this) {
-    InstalledFilter.ALL -> "All installs"
-    InstalledFilter.INSTALLED -> "Installed"
-    InstalledFilter.NOT_INSTALLED -> "Not installed"
-}
-
-private fun ApplicationSort.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
-
-private fun ApplicationGroup.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
 
 @Preview(showBackground = true)
 @Composable

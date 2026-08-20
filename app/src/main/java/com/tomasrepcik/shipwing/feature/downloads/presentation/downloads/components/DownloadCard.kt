@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.model.DownloadRecord
 import com.tomasrepcik.shipwing.core.model.DownloadState
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
@@ -36,23 +38,33 @@ fun DownloadCard(
                 AppTile(download.applicationName)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(download.applicationName, style = MaterialTheme.typography.titleMedium)
-                    Text("${download.track} • version ${download.versionCode}")
+                    Text(stringResource(R.string.details_track_version, download.track, download.versionCode))
                     StatusPill(download.state.displayLabel(), download.state.statusTone())
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete download")
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.downloads_delete))
                 }
             }
             if (download.state == DownloadState.DOWNLOADING) DownloadProgress(download)
             download.failureMessage?.let { message -> Text(message, color = MaterialTheme.colorScheme.error) }
             if (download.state == DownloadState.DOWNLOADED) {
-                Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) { Text("Install") }
+                Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.action_install))
+                }
             }
         }
     }
 }
 
-private fun DownloadState.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
+@Composable
+private fun DownloadState.displayLabel(): String = stringResource(
+    when (this) {
+        DownloadState.QUEUED -> R.string.download_state_queued
+        DownloadState.DOWNLOADING -> R.string.download_state_downloading
+        DownloadState.DOWNLOADED -> R.string.download_state_downloaded
+        DownloadState.FAILED -> R.string.download_state_failed
+    },
+)
 
 private fun DownloadState.statusTone(): StatusTone = when (this) {
     DownloadState.QUEUED, DownloadState.DOWNLOADING -> StatusTone.ACCENT

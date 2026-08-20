@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation.details
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
 import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
 import com.tomasrepcik.shipwing.core.model.NotificationOverride
@@ -14,9 +15,9 @@ data class ApplicationDetailsUiState(
     val releases: List<ReleaseBuild> = emptyList(),
     val applicationNotifications: ApplicationNotificationPreferences = ApplicationNotificationPreferences(),
     val versionLookup: String = "",
-    val lookupMessage: String? = null,
+    val lookupMessage: UiText? = null,
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface ApplicationDetailsAction {

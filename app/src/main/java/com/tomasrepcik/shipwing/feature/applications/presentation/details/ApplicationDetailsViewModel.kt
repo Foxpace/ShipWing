@@ -3,7 +3,9 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.details
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
@@ -105,7 +107,9 @@ class ApplicationDetailsViewModel(
     private fun saveNotificationRules(preferences: NotificationPreferences?) {
         viewModelScope.launch {
             if (settings.setApplicationNotifications(identity, preferences) is AppResult.Failure) {
-                _state.update { state -> state.copy(userMessage = "Notification override could not be saved.") }
+                _state.update { state ->
+                    state.copy(userMessage = uiText(R.string.details_notification_save_failed))
+                }
             }
         }
     }
@@ -113,7 +117,7 @@ class ApplicationDetailsViewModel(
     private fun lookup() {
         val versionCode = _state.value.versionLookup.toLongOrNull()
         if (versionCode == null) {
-            _state.update { state -> state.copy(lookupMessage = "Enter a numeric version code.") }
+            _state.update { state -> state.copy(lookupMessage = uiText(R.string.details_numeric_version_required)) }
             return
         }
         viewModelScope.launch {
@@ -121,9 +125,9 @@ class ApplicationDetailsViewModel(
                 is AppResult.Success -> _state.update { state ->
                     state.copy(
                         lookupMessage = if (result.value == null) {
-                            "Version $versionCode is unavailable from Google Play and the local cache."
+                            uiText(R.string.details_version_unavailable, versionCode)
                         } else {
-                            "Version $versionCode is available below."
+                            uiText(R.string.details_version_available, versionCode)
                         },
                     )
                 }

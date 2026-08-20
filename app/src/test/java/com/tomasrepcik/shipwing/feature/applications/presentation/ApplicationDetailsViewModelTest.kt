@@ -1,9 +1,11 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation
 
 import androidx.lifecycle.SavedStateHandle
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsAction
@@ -64,7 +66,7 @@ class ApplicationDetailsViewModelTest {
             sut.onAction(ApplicationDetailsAction.LookupClicked)
 
             // THEN
-            assertEquals("Enter a numeric version code.", sut.state.value.lookupMessage)
+            assertEquals(uiText(R.string.details_numeric_version_required), sut.state.value.lookupMessage)
             assertTrue(catalog.lookups.isEmpty())
         }
 
@@ -82,7 +84,7 @@ class ApplicationDetailsViewModelTest {
             // THEN
             assertEquals(listOf(99L), catalog.lookups)
             assertEquals(
-                "Version 99 is unavailable from Google Play and the local cache.",
+                uiText(R.string.details_version_unavailable, 99L),
                 sut.state.value.lookupMessage,
             )
         }
@@ -104,6 +106,6 @@ class ApplicationDetailsViewModelTest {
 
             // THEN
             assertEquals(NotificationStatus.ENABLED, settings.savedNotifications.single()!!.production)
-            assertEquals("Notification override could not be saved.", sut.state.value.userMessage)
+            assertEquals(uiText(R.string.details_notification_save_failed), sut.state.value.userMessage)
         }
 }

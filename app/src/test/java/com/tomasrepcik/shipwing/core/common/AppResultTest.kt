@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.core.common
 
+import com.tomasrepcik.shipwing.R
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertFailsWith
 import org.junit.Assert.assertEquals
@@ -88,15 +89,15 @@ class AppResultTest {
     fun `Given every application error code when converted for display then it has a stable user message`() {
         // GIVEN
         val expected = mapOf(
-            AppErrorCode.NETWORK to "Network unavailable. Cached data is still available.",
-            AppErrorCode.TIMEOUT to "The request timed out. Please try again.",
-            AppErrorCode.UNAUTHORIZED to "This account needs to be connected again.",
-            AppErrorCode.FORBIDDEN to "This account does not have access to that item.",
-            AppErrorCode.NOT_FOUND to "The requested build is no longer available.",
-            AppErrorCode.VALIDATION to "The supplied information is not valid.",
-            AppErrorCode.CONFLICT to "The operation conflicts with the installed application.",
-            AppErrorCode.STORAGE to "Secure local storage is unavailable.",
-            AppErrorCode.UNKNOWN to "Something went wrong. Please try again.",
+            AppErrorCode.NETWORK to uiText(R.string.error_network),
+            AppErrorCode.TIMEOUT to uiText(R.string.error_timeout),
+            AppErrorCode.UNAUTHORIZED to uiText(R.string.error_unauthorized),
+            AppErrorCode.FORBIDDEN to uiText(R.string.error_forbidden),
+            AppErrorCode.NOT_FOUND to uiText(R.string.error_not_found),
+            AppErrorCode.VALIDATION to uiText(R.string.error_validation),
+            AppErrorCode.CONFLICT to uiText(R.string.error_conflict),
+            AppErrorCode.STORAGE to uiText(R.string.error_storage),
+            AppErrorCode.UNKNOWN to uiText(R.string.error_unknown),
         )
 
         // WHEN

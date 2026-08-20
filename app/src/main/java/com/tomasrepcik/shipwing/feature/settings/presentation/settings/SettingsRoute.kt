@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tomasrepcik.shipwing.core.common.resolve
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -23,6 +25,7 @@ fun SettingsRoute(
     onRestart: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val viewModel: SettingsViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showEraseConfirmation by remember { mutableStateOf(false) }
@@ -35,7 +38,9 @@ fun SettingsRoute(
             when (effect) {
                 SettingsEffect.ConfirmEraseAll -> showEraseConfirmation = true
                 SettingsEffect.RestartAfterErase -> onRestart()
-                is SettingsEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                is SettingsEffect.ShowMessage -> snackbarHostState.showSnackbar(
+                    effect.message.resolve(resources),
+                )
             }
         }
     }

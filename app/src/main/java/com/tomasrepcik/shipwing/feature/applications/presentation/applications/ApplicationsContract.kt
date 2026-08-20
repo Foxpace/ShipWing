@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation.applications
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.ApplicationSummary
@@ -22,7 +23,7 @@ data class ApplicationsUiState(
     val manualPackageName: String = "",
     val manualAccountId: AccountId? = null,
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 ) {
     val visibleApplications: List<ApplicationSummary>
         get() = applications.filter { application ->
@@ -44,15 +45,33 @@ data class ApplicationsUiState(
         get() = accounts.map { account -> account.id to account.label }
             .sortedBy { (_, label) -> label.lowercase() }
 
-    fun groupLabel(application: ApplicationSummary): String? = when (group) {
+    fun groupKey(application: ApplicationSummary): ApplicationGroupKey? = when (group) {
         ApplicationGroup.NONE -> null
-        ApplicationGroup.NAME -> application.name.firstOrNull()?.uppercase() ?: "#"
-        ApplicationGroup.PACKAGE -> application.identity.packageName.substringBefore('.')
-        ApplicationGroup.ACCOUNT -> application.accountLabel
-        ApplicationGroup.INSTALLED -> if (application.installedVersionCode == null) "Not installed" else "Installed"
-        ApplicationGroup.UPDATE -> if (application.hasUpdate()) "Update available" else "Up to date"
-        ApplicationGroup.RECENT -> application.lastUpdatedAt?.toString()?.substringBefore('T') ?: "Unknown date"
+        ApplicationGroup.NAME -> ApplicationGroupKey.Dynamic(application.name.firstOrNull()?.uppercase() ?: "#")
+        ApplicationGroup.PACKAGE -> ApplicationGroupKey.Dynamic(application.identity.packageName.substringBefore('.'))
+        ApplicationGroup.ACCOUNT -> ApplicationGroupKey.Dynamic(application.accountLabel)
+        ApplicationGroup.INSTALLED -> if (application.installedVersionCode == null) {
+            ApplicationGroupKey.NotInstalled
+        } else {
+            ApplicationGroupKey.Installed
+        }
+        ApplicationGroup.UPDATE -> if (application.hasUpdate()) {
+            ApplicationGroupKey.UpdateAvailable
+        } else {
+            ApplicationGroupKey.UpToDate
+        }
+        ApplicationGroup.RECENT -> application.lastUpdatedAt?.toString()?.substringBefore('T')
+            ?.let(ApplicationGroupKey::Dynamic) ?: ApplicationGroupKey.UnknownDate
     }
+}
+
+sealed interface ApplicationGroupKey {
+    data class Dynamic(val value: String) : ApplicationGroupKey
+    data object Installed : ApplicationGroupKey
+    data object NotInstalled : ApplicationGroupKey
+    data object UpdateAvailable : ApplicationGroupKey
+    data object UpToDate : ApplicationGroupKey
+    data object UnknownDate : ApplicationGroupKey
 }
 
 enum class InstalledFilter {
@@ -110,5 +129,5 @@ sealed interface ApplicationsCommandAction : ApplicationsAction
 sealed interface ApplicationsEffect {
     data class NavigateToDetails(val identity: AppIdentity) : ApplicationsEffect
     data object NavigateToOnboarding : ApplicationsEffect
-    data class ShowMessage(val message: String) : ApplicationsEffect
+    data class ShowMessage(val message: UiText) : ApplicationsEffect
 }

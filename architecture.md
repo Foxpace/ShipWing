@@ -123,7 +123,7 @@ data class ExampleUiState(
     val isLoading: Boolean = false,
     val items: List<ItemUiModel> = emptyList(),
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface ExampleAction {
@@ -134,7 +134,7 @@ sealed interface ExampleAction {
 
 sealed interface ExampleEffect {
     data class NavigateToDetail(val id: String) : ExampleEffect
-    data class ShowMessage(val message: String) : ExampleEffect
+    data class ShowMessage(val message: UiText) : ExampleEffect
 }
 ```
 
@@ -143,6 +143,7 @@ sealed interface ExampleEffect {
 - `Effect` is only for navigation, external actions, and transient messages.
 - Events that must survive recreation belong in state.
 - Keep diagnostic errors separate from stable user-facing messages.
+- Represent stable messages from ViewModels as `UiText` resource references and resolve them at the Compose or Android boundary. Do not inject `Context` into a ViewModel to read strings.
 - Name actions after the exact input or fact, such as `ServiceAccountJsonChanged` or `GoogleAuthorizationSucceeded`. Avoid ambiguous names such as `JsonChanged`, `Content`, `Request`, or `LoadData`.
 - Name effects after the system callback or destination they request, such as `OpenServiceAccountFilePicker` or `NavigateToDownloads`. The name must say which external system action the route performs.
 
@@ -179,6 +180,8 @@ repository Flow/result <- data/domain work <- state update
 ```
 
 Compose renders state and sends actions. ViewModels coordinate work and reduce results into new state. Repositories own data access and emit domain values back toward the ViewModel.
+
+All static user-facing copy belongs in Android string resources. The default resources are English, `values-sk` contains Slovak, and `locales_config.xml` declares both supported locales. Protocol values, persistence keys, diagnostics, and remote metadata are not display copy and must not be moved into resources.
 
 ## Compose boundaries
 

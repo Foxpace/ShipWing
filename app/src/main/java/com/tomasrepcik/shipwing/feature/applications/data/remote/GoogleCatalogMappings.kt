@@ -19,7 +19,7 @@ internal fun ReportingReleaseDto.toRemote(packageName: String, track: ReportingT
                 releaseName = displayName?.takeIf(String::isNotBlank) ?: "Version $parsedVersion",
                 versionCode = parsedVersion,
                 lifecycleStatus = "serving",
-                releaseNotes = "No release notes provided",
+                releaseNotes = "",
             )
         }
     }

@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
@@ -63,7 +65,9 @@ private fun ApplicationIdentity(application: ApplicationSummary, modifier: Modif
 @Composable
 private fun FavoriteButton(application: ApplicationSummary, onFavoriteToggle: () -> Unit) {
     val icon: ImageVector = if (application.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder
-    val description = if (application.isFavorite) "Remove favorite" else "Add favorite"
+    val description = stringResource(
+        if (application.isFavorite) R.string.applications_remove_favorite else R.string.applications_add_favorite,
+    )
     val tint = if (application.isFavorite) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -74,14 +78,21 @@ private fun FavoriteButton(application: ApplicationSummary, onFavoriteToggle: ()
     }
 }
 
+@Composable
 private fun applicationStatus(application: ApplicationSummary): Pair<String, StatusTone> {
     val hasUpdate = application.latestVersionCode != null &&
         (application.installedVersionCode == null ||
             application.latestVersionCode > application.installedVersionCode)
     return if (hasUpdate) {
-        "Update ${application.latestVersionCode}" to StatusTone.ACCENT
+        stringResource(R.string.applications_update_version, application.latestVersionCode) to StatusTone.ACCENT
     } else {
-        val label = if (application.installedVersionCode == null) "Not installed" else "Up to date"
+        val label = stringResource(
+            if (application.installedVersionCode == null) {
+                R.string.applications_filter_not_installed
+            } else {
+                R.string.applications_up_to_date
+            },
+        )
         label to StatusTone.SUCCESS
     }
 }

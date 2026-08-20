@@ -2,7 +2,9 @@ package com.tomasrepcik.shipwing.feature.settings.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SettingsRepository
 import com.tomasrepcik.shipwing.feature.settings.domain.repository.SecureDataEraser
@@ -62,7 +64,7 @@ class SettingsViewModel(
     private fun save(operation: suspend () -> AppResult<Unit>) {
         viewModelScope.launch {
             if (operation() is AppResult.Failure) {
-                _effects.send(SettingsEffect.ShowMessage("Setting could not be saved."))
+                _effects.send(SettingsEffect.ShowMessage(uiText(R.string.settings_save_failed)))
             }
         }
     }
@@ -75,7 +77,9 @@ class SettingsViewModel(
         viewModelScope.launch {
             when (dataEraser.eraseAll()) {
                 is AppResult.Success -> _effects.send(SettingsEffect.RestartAfterErase)
-                is AppResult.Failure -> _effects.send(SettingsEffect.ShowMessage("ShipWing data could not be erased."))
+                is AppResult.Failure -> _effects.send(
+                    SettingsEffect.ShowMessage(uiText(R.string.settings_erase_failed)),
+                )
             }
         }
     }

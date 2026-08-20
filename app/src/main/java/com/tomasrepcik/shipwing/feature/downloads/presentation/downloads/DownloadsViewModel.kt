@@ -2,7 +2,9 @@ package com.tomasrepcik.shipwing.feature.downloads.presentation.downloads
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepository
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.InstallationRepository
@@ -62,7 +64,7 @@ class DownloadsViewModel(
     private fun delete(id: String) {
         viewModelScope.launch {
             if (downloads.delete(id) is AppResult.Failure) {
-                _effects.send(DownloadsEffect.ShowMessage("Download could not be deleted."))
+                _effects.send(DownloadsEffect.ShowMessage(uiText(R.string.download_delete_failed)))
             }
         }
     }
@@ -70,7 +72,9 @@ class DownloadsViewModel(
     private fun install(id: String) {
         viewModelScope.launch {
             when (val result = installation.enqueue(id)) {
-                is AppResult.Success -> _effects.send(DownloadsEffect.ShowMessage("Installation queued."))
+                is AppResult.Success -> _effects.send(
+                    DownloadsEffect.ShowMessage(uiText(R.string.download_installation_queued)),
+                )
                 is AppResult.Failure -> if (result.error.context["downgradeConfirmationRequired"] == "true") {
                     _state.update { state -> state.copy(pendingDowngradeId = id) }
                 } else {
@@ -85,7 +89,9 @@ class DownloadsViewModel(
         _state.update { state -> state.copy(pendingDowngradeId = null) }
         viewModelScope.launch {
             when (val result = installation.enqueueConfirmedDowngrade(id)) {
-                is AppResult.Success -> _effects.send(DownloadsEffect.ShowMessage("Downgrade queued."))
+                is AppResult.Success -> _effects.send(
+                    DownloadsEffect.ShowMessage(uiText(R.string.download_downgrade_queued)),
+                )
                 is AppResult.Failure -> _effects.send(DownloadsEffect.ShowMessage(result.error.userMessage()))
             }
         }

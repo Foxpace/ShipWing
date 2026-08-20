@@ -22,8 +22,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
@@ -43,7 +45,12 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ShipWingTopBar("Settings", subtitle = "Privacy, appearance and updates") },
+        topBar = {
+            ShipWingTopBar(
+                stringResource(R.string.settings_title),
+                subtitle = stringResource(R.string.settings_subtitle),
+            )
+        },
     ) { padding ->
         if (state.isLoading) {
             LoadingState(Modifier.padding(padding))
@@ -51,30 +58,29 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
             ) {
-                SettingsSectionTitle("Privacy")
+                SettingsSectionTitle(stringResource(R.string.settings_privacy))
                 SettingSwitch(
-                    title = "Biometric privacy lock",
-                    description = "Lock after 10 minutes in the background, with device credential fallback.",
+                    title = stringResource(R.string.settings_privacy_lock),
+                    description = stringResource(R.string.settings_privacy_lock_description),
                     checked = state.settings.privacyLockEnabled,
                     onCheckedChange = { enabled -> onAction(SettingsAction.PrivacyLockChanged(enabled)) },
                 )
-                SettingsSectionTitle("Appearance")
+                SettingsSectionTitle(stringResource(R.string.settings_appearance))
                 ThemeModeSelector(
                     selected = state.settings.themeMode,
                     onSelected = { themeMode -> onAction(SettingsAction.ThemeModeChanged(themeMode)) },
                 )
-                SettingsSectionTitle("Data usage")
+                SettingsSectionTitle(stringResource(R.string.settings_data_usage))
                 SettingSwitch(
-                    title = "Use mobile data for metadata",
-                    description = "Allow app and release metadata to refresh on mobile data. APK downloads still " +
-                        "require one-time confirmation.",
+                    title = stringResource(R.string.settings_cellular_metadata),
+                    description = stringResource(R.string.settings_cellular_metadata_description),
                     checked = state.settings.allowCellularMetadata,
                     onCheckedChange = { enabled -> onAction(SettingsAction.CellularMetadataChanged(enabled)) },
                 )
-                SettingsSectionTitle("Notifications")
+                SettingsSectionTitle(stringResource(R.string.settings_notifications))
                 SettingSwitch(
-                    title = "Internal testing",
-                    description = "Notify for newly discovered internal-testing builds.",
+                    title = stringResource(R.string.track_internal),
+                    description = stringResource(R.string.track_internal_description),
                     checked = notificationRules.internal.isEnabled,
                     onCheckedChange = { enabled ->
                         onAction(
@@ -86,8 +92,8 @@ fun SettingsScreen(
                     },
                 )
                 SettingSwitch(
-                    title = "Closed testing",
-                    description = "Notify for newly discovered closed and custom-track builds.",
+                    title = stringResource(R.string.track_closed),
+                    description = stringResource(R.string.track_closed_description),
                     checked = notificationRules.closed.isEnabled,
                     onCheckedChange = { enabled ->
                         onAction(
@@ -99,8 +105,8 @@ fun SettingsScreen(
                     },
                 )
                 SettingSwitch(
-                    title = "Open testing",
-                    description = "Notify for newly discovered open-testing builds.",
+                    title = stringResource(R.string.track_open),
+                    description = stringResource(R.string.track_open_description),
                     checked = notificationRules.open.isEnabled,
                     onCheckedChange = { enabled ->
                         onAction(
@@ -112,8 +118,8 @@ fun SettingsScreen(
                     },
                 )
                 SettingSwitch(
-                    title = "Production",
-                    description = "Notify for newly discovered production builds.",
+                    title = stringResource(R.string.track_production),
+                    description = stringResource(R.string.track_production_description),
                     checked = notificationRules.production.isEnabled,
                     onCheckedChange = { enabled ->
                         onAction(
@@ -124,14 +130,14 @@ fun SettingsScreen(
                         )
                     },
                 )
-                SettingsSectionTitle("Local data")
+                SettingsSectionTitle(stringResource(R.string.settings_local_data))
                 Button(
                     onClick = { onAction(SettingsAction.EraseAllClicked) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
                 ) {
-                    Text("Erase all ShipWing data")
+                    Text(stringResource(R.string.settings_erase_all))
                 }
             }
         }
@@ -139,13 +145,17 @@ fun SettingsScreen(
     if (showEraseConfirmation) {
         AlertDialog(
             onDismissRequest = { onAction(SettingsAction.EraseAllCancelled) },
-            title = { Text("Erase all local data?") },
-            text = { Text("Accounts, credentials, metadata, encrypted APKs, settings, and history will be deleted.") },
+            title = { Text(stringResource(R.string.settings_erase_title)) },
+            text = { Text(stringResource(R.string.settings_erase_message)) },
             confirmButton = {
-                TextButton(onClick = { onAction(SettingsAction.EraseAllConfirmed) }) { Text("Erase") }
+                TextButton(onClick = { onAction(SettingsAction.EraseAllConfirmed) }) {
+                    Text(stringResource(R.string.action_erase))
+                }
             },
             dismissButton = {
-                TextButton(onClick = { onAction(SettingsAction.EraseAllCancelled) }) { Text("Cancel") }
+                TextButton(onClick = { onAction(SettingsAction.EraseAllCancelled) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -158,9 +168,9 @@ private fun ThemeModeSelector(
 ) {
     ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("App theme", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_app_theme), style = MaterialTheme.typography.titleSmall)
             Text(
-                "Follow the device theme or always use light or dark appearance.",
+                stringResource(R.string.settings_app_theme_description),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -180,10 +190,11 @@ private fun ThemeModeSelector(
     }
 }
 
+@Composable
 private fun ThemeMode.displayName(): String = when (this) {
-    ThemeMode.SYSTEM -> "System"
-    ThemeMode.LIGHT -> "Light"
-    ThemeMode.DARK -> "Dark"
+    ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+    ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+    ThemeMode.DARK -> stringResource(R.string.theme_dark)
 }
 
 @Composable

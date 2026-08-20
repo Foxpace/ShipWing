@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -218,8 +219,8 @@ private fun InitializationFailure(errorCode: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Secure storage unavailable", style = MaterialTheme.typography.headlineSmall)
-        Text("ShipWing failed closed to protect local credentials and data. Error: $errorCode")
+        Text(stringResource(R.string.secure_storage_unavailable), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.secure_storage_failure, errorCode))
     }
 }
 
@@ -230,8 +231,10 @@ private fun PrivacyLockScreen(onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("ShipWing is locked", style = MaterialTheme.typography.headlineSmall)
-        Text("Metadata synchronization continues in the background.")
-        Button(onClick = onUnlock, modifier = Modifier.padding(top = 24.dp)) { Text("Unlock") }
+        Text(stringResource(R.string.privacy_locked), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.privacy_sync_continues))
+        Button(onClick = onUnlock, modifier = Modifier.padding(top = 24.dp)) {
+            Text(stringResource(R.string.action_unlock))
+        }
     }
 }

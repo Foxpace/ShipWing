@@ -1,8 +1,10 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation
 
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.RemoveAccountUseCase
 import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsAction
@@ -85,6 +87,9 @@ class AccountsViewModelBehaviorTest {
 
             // THEN
             assertEquals(TestFixtures.accountId to "Mobile QA", accounts.renamed.single())
-            assertEquals(AccountsEffect.ShowMessage("The account could not be updated."), effect.await())
+            assertEquals(
+                AccountsEffect.ShowMessage(uiText(R.string.account_update_failed)),
+                effect.await(),
+            )
         }
 }

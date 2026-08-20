@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.app.navigation
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -32,6 +34,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
 import com.tomasrepcik.shipwing.core.model.ReleaseBuild
@@ -114,6 +117,7 @@ private fun MainNavigationBar(navController: NavHostController, currentRoute: St
         tonalElevation = 0.dp,
     ) {
         MAIN_DESTINATIONS.forEach { destination ->
+            val label = stringResource(destination.labelRes)
             NavigationBarItem(
                 selected = currentRoute == destination.route,
                 onClick = {
@@ -123,8 +127,8 @@ private fun MainNavigationBar(navController: NavHostController, currentRoute: St
                         restoreState = true
                     }
                 },
-                icon = { Icon(destination.icon, contentDescription = destination.label) },
-                label = { Text(destination.label) },
+                icon = { Icon(destination.icon, contentDescription = label) },
+                label = { Text(label) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -147,7 +151,7 @@ private fun BuildNavigationTarget.buildRoute(): String =
 
 private data class MainDestination(
     val route: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 )
 
@@ -161,9 +165,9 @@ private const val DETAILS_ROUTE = "details/{accountId}/{packageName}"
 private const val BUILD_ROUTE = "build/{accountId}/{packageName}/{versionCode}"
 
 private val MAIN_DESTINATIONS = listOf(
-    MainDestination(APPLICATIONS, "Apps", Icons.Default.Apps),
-    MainDestination(DOWNLOADS, "Downloads", Icons.Default.Download),
-    MainDestination(HISTORY, "History", Icons.Default.History),
-    MainDestination(ACCOUNTS, "Accounts", Icons.Default.ManageAccounts),
-    MainDestination(SETTINGS, "Settings", Icons.Default.Settings),
+    MainDestination(APPLICATIONS, R.string.nav_apps, Icons.Default.Apps),
+    MainDestination(DOWNLOADS, R.string.nav_downloads, Icons.Default.Download),
+    MainDestination(HISTORY, R.string.nav_history, Icons.Default.History),
+    MainDestination(ACCOUNTS, R.string.nav_accounts, Icons.Default.ManageAccounts),
+    MainDestination(SETTINGS, R.string.nav_settings, Icons.Default.Settings),
 )

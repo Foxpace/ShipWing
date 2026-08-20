@@ -15,8 +15,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
@@ -24,6 +27,7 @@ import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
 import com.tomasrepcik.shipwing.core.designsystem.StatusTone
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.InstallAction
@@ -32,13 +36,20 @@ import com.tomasrepcik.shipwing.core.model.InstallationHistory
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @Composable
 fun HistoryScreen(state: HistoryUiState, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { ShipWingTopBar("History", subtitle = "Recent installation attempts") },
+        topBar = {
+            ShipWingTopBar(
+                stringResource(R.string.history_title),
+                subtitle = stringResource(R.string.history_subtitle),
+            )
+        },
     ) { padding ->
         when {
             state.isLoading -> HistoryLoadingState(Modifier.padding(padding))
@@ -54,10 +65,10 @@ private fun HistoryLoadingState(modifier: Modifier) {
 }
 
 @Composable
-private fun HistoryEmptyState(userMessage: String?, modifier: Modifier) {
+private fun HistoryEmptyState(userMessage: UiText?, modifier: Modifier) {
     EmptyState(
-        title = "No installation history",
-        message = userMessage ?: "Completed, failed, and cancelled attempts appear here.",
+        title = stringResource(R.string.history_empty_title),
+        message = userMessage?.localized() ?: stringResource(R.string.history_empty_message),
         modifier = modifier,
     )
 }
@@ -83,8 +94,8 @@ private fun HistoryEntryCard(entry: InstallationHistory) {
                 if (entry.result == InstallResult.COMPLETED) StatusTone.SUCCESS else StatusTone.ERROR,
             )
             Text(entry.action.displayLabel())
-            Text("${entry.track} • version ${entry.versionCode}")
-            Text(HISTORY_TIME_FORMAT.format(entry.timestamp.atZone(ZoneId.systemDefault())))
+            Text(stringResource(R.string.details_track_version, entry.track, entry.versionCode))
+            Text(historyTimeFormat().format(entry.timestamp.atZone(ZoneId.systemDefault())))
             entry.safeDiagnostic?.let { diagnostic ->
                 Text(diagnostic, style = MaterialTheme.typography.bodySmall)
             }
@@ -92,11 +103,28 @@ private fun HistoryEntryCard(entry: InstallationHistory) {
     }
 }
 
-private fun InstallResult.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
+@Composable
+private fun InstallResult.displayLabel(): String = stringResource(
+    when (this) {
+        InstallResult.COMPLETED -> R.string.install_result_completed
+        InstallResult.CANCELLED -> R.string.install_result_cancelled
+        InstallResult.FAILED -> R.string.install_result_failed
+    },
+)
 
-private fun InstallAction.displayLabel(): String = name.lowercase().replaceFirstChar(Char::titlecase)
+@Composable
+private fun InstallAction.displayLabel(): String = stringResource(
+    when (this) {
+        InstallAction.INSTALL -> R.string.install_action_install
+        InstallAction.UPDATE -> R.string.install_action_update
+        InstallAction.REINSTALL -> R.string.install_action_reinstall
+        InstallAction.DOWNGRADE -> R.string.install_action_downgrade
+    },
+)
 
-private val HISTORY_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private fun historyTimeFormat(): DateTimeFormatter = DateTimeFormatter
+    .ofLocalizedDateTime(FormatStyle.MEDIUM)
+    .withLocale(Locale.getDefault())
 
 @Preview(showBackground = true)
 @Composable

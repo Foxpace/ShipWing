@@ -104,7 +104,7 @@ internal class CatalogArtifactPersistence(
             lifecycleStatus = "available",
             compatibilityState = buildState(versionCode, installedPackages.versionCode(identity.packageName)).name,
             compatibilityExplanation = null,
-            releaseNotes = NO_RELEASE_NOTES,
+            releaseNotes = "",
             downloadSizeBytes = null,
             artifactManifest = ArtifactUrlManifest(artifacts.urls).encode(),
             discoveredAtEpochMillis = clock.millis(),
@@ -122,4 +122,3 @@ internal fun catalogStorageError(throwable: Throwable) = AppError(
 )
 
 private const val MANUAL_TRACK = "manual"
-private const val NO_RELEASE_NOTES = "No release notes provided"

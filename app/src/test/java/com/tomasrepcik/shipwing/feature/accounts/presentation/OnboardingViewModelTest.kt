@@ -1,8 +1,10 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation
 
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.ConnectGoogleAccountUseCase
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingAction
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingEffect
@@ -84,6 +86,6 @@ class OnboardingViewModelTest {
             val state = sut.state.value
             assertFalse(state.isSaving)
             assertEquals(AppErrorCode.VALIDATION, state.error?.code)
-            assertEquals("The supplied information is not valid.", state.userMessage)
+            assertEquals(uiText(R.string.error_validation), state.userMessage)
         }
 }

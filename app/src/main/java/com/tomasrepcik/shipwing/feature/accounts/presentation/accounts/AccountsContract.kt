@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation.accounts
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AccountProfile
 
@@ -9,7 +10,7 @@ data class AccountsUiState(
     val accounts: List<AccountProfile> = emptyList(),
     val pendingRemovalId: AccountId? = null,
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface AccountsAction {
@@ -23,5 +24,5 @@ sealed interface AccountsAction {
 
 sealed interface AccountsEffect {
     data object NavigateToOnboarding : AccountsEffect
-    data class ShowMessage(val message: String) : AccountsEffect
+    data class ShowMessage(val message: UiText) : AccountsEffect
 }

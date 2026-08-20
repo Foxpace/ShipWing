@@ -22,8 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
@@ -32,6 +34,7 @@ import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
 import com.tomasrepcik.shipwing.core.designsystem.StatusTone
+import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.core.model.NotificationOverride
@@ -52,7 +55,7 @@ fun ApplicationDetailsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ShipWingTopBar(
-                title = "App releases",
+                title = stringResource(R.string.details_title),
                 subtitle = state.packageName,
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(ApplicationDetailsAction.BackClicked) },
@@ -69,7 +72,9 @@ fun ApplicationDetailsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     StatusPill(
-                        state.installedVersionCode?.let { version -> "v$version" } ?: "Not installed",
+                        state.installedVersionCode?.let { version ->
+                            stringResource(R.string.details_installed_version, version)
+                        } ?: stringResource(R.string.applications_filter_not_installed),
                         if (state.installedVersionCode == null) StatusTone.NEUTRAL else StatusTone.SUCCESS,
                     )
                 }
@@ -82,20 +87,22 @@ fun ApplicationDetailsScreen(
                 OutlinedTextField(
                     value = state.versionLookup,
                     onValueChange = { value -> onAction(ApplicationDetailsAction.VersionLookupChanged(value)) },
-                    label = { Text("Version code") },
+                    label = { Text(stringResource(R.string.details_version_code)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = { onAction(ApplicationDetailsAction.LookupClicked) }) { Text("Look up") }
+                Button(onClick = { onAction(ApplicationDetailsAction.LookupClicked) }) {
+                    Text(stringResource(R.string.action_look_up))
+                }
             }
             state.lookupMessage?.let { message ->
-                Text(message, modifier = Modifier.padding(horizontal = 16.dp))
+                Text(message.localized(), modifier = Modifier.padding(horizontal = 16.dp))
             }
             when {
                 state.isLoading -> LoadingState()
                 state.releases.isEmpty() -> EmptyState(
-                    title = "No releases",
-                    message = state.userMessage ?: "Refresh metadata or look up a version code.",
+                    title = stringResource(R.string.details_empty_title),
+                    message = state.userMessage?.localized() ?: stringResource(R.string.details_empty_message),
                 )
                 else -> ReleaseList(state.releases, onAction)
             }
@@ -114,8 +121,11 @@ private fun NotificationRules(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Notification override", style = MaterialTheme.typography.titleMedium)
-            Text("Use track rules specific to this application.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.details_notification_override), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.details_notification_override_description),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Switch(
             checked = notifications.override == NotificationOverride.CUSTOM,
@@ -130,7 +140,10 @@ private fun NotificationRules(
     }
     if (notifications.override == NotificationOverride.CUSTOM) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            NotificationRuleSwitch("Internal", notifications.rules.internal.isEnabled) { enabled ->
+            NotificationRuleSwitch(
+                stringResource(R.string.track_internal_short),
+                notifications.rules.internal.isEnabled,
+            ) { enabled ->
                 onAction(
                     ApplicationDetailsAction.TrackNotificationChanged(
                         TrackType.INTERNAL,
@@ -138,7 +151,10 @@ private fun NotificationRules(
                     ),
                 )
             }
-            NotificationRuleSwitch("Closed", notifications.rules.closed.isEnabled) { enabled ->
+            NotificationRuleSwitch(
+                stringResource(R.string.track_closed_short),
+                notifications.rules.closed.isEnabled,
+            ) { enabled ->
                 onAction(
                     ApplicationDetailsAction.TrackNotificationChanged(
                         TrackType.CLOSED,
@@ -146,7 +162,10 @@ private fun NotificationRules(
                     ),
                 )
             }
-            NotificationRuleSwitch("Open", notifications.rules.open.isEnabled) { enabled ->
+            NotificationRuleSwitch(
+                stringResource(R.string.track_open_short),
+                notifications.rules.open.isEnabled,
+            ) { enabled ->
                 onAction(
                     ApplicationDetailsAction.TrackNotificationChanged(
                         TrackType.OPEN,
@@ -154,7 +173,10 @@ private fun NotificationRules(
                     ),
                 )
             }
-            NotificationRuleSwitch("Production", notifications.rules.production.isEnabled) { enabled ->
+            NotificationRuleSwitch(
+                stringResource(R.string.track_production),
+                notifications.rules.production.isEnabled,
+            ) { enabled ->
                 onAction(
                     ApplicationDetailsAction.TrackNotificationChanged(
                         TrackType.PRODUCTION,
@@ -190,13 +212,35 @@ private fun ReleaseList(releases: List<ReleaseBuild>, onAction: (ApplicationDeta
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Text(release.releaseName, style = MaterialTheme.typography.titleMedium)
-                    Text("${release.track} • version ${release.versionCode}")
-                    Text("${release.lifecycleStatus} • ${release.state.name.lowercase()}")
+                    Text(stringResource(R.string.details_track_version, release.track, release.versionCode))
+                    Text(
+                        stringResource(
+                            R.string.details_lifecycle_state,
+                            release.lifecycleStatus.replaceFirstChar(Char::titlecase),
+                            release.state.displayLabel(),
+                        ),
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun BuildState.displayLabel(): String = stringResource(
+    when (this) {
+        BuildState.AVAILABLE -> R.string.build_state_available
+        BuildState.DOWNLOADING -> R.string.build_state_downloading
+        BuildState.DOWNLOADED -> R.string.build_state_downloaded
+        BuildState.INSTALLED -> R.string.build_state_installed
+        BuildState.UPDATE -> R.string.build_state_update
+        BuildState.REINSTALL -> R.string.build_state_reinstall
+        BuildState.DOWNGRADE -> R.string.build_state_downgrade
+        BuildState.INCOMPATIBLE -> R.string.build_state_incompatible
+        BuildState.UNAVAILABLE -> R.string.build_state_unavailable
+        BuildState.FAILED -> R.string.build_state_failed
+    },
+)
 
 @Preview(showBackground = true)
 @Composable

@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.core.common
 
+import com.tomasrepcik.shipwing.R
 import java.util.concurrent.CancellationException
 
 @Suppress("AbstractClassCanBeInterface")
@@ -62,14 +63,16 @@ suspend inline fun <T> suspendAppResultOf(
     AppResult.Failure(error(throwable))
 }
 
-fun AppError.userMessage(): String = when (code) {
-    AppErrorCode.NETWORK -> "Network unavailable. Cached data is still available."
-    AppErrorCode.TIMEOUT -> "The request timed out. Please try again."
-    AppErrorCode.UNAUTHORIZED -> "This account needs to be connected again."
-    AppErrorCode.FORBIDDEN -> "This account does not have access to that item."
-    AppErrorCode.NOT_FOUND -> "The requested build is no longer available."
-    AppErrorCode.VALIDATION -> "The supplied information is not valid."
-    AppErrorCode.CONFLICT -> "The operation conflicts with the installed application."
-    AppErrorCode.STORAGE -> "Secure local storage is unavailable."
-    AppErrorCode.UNKNOWN -> "Something went wrong. Please try again."
-}
+fun AppError.userMessage(): UiText = uiText(
+    when (code) {
+        AppErrorCode.NETWORK -> R.string.error_network
+        AppErrorCode.TIMEOUT -> R.string.error_timeout
+        AppErrorCode.UNAUTHORIZED -> R.string.error_unauthorized
+        AppErrorCode.FORBIDDEN -> R.string.error_forbidden
+        AppErrorCode.NOT_FOUND -> R.string.error_not_found
+        AppErrorCode.VALIDATION -> R.string.error_validation
+        AppErrorCode.CONFLICT -> R.string.error_conflict
+        AppErrorCode.STORAGE -> R.string.error_storage
+        AppErrorCode.UNKNOWN -> R.string.error_unknown
+    },
+)

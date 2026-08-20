@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -24,9 +25,13 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.Scopes
 import com.google.android.gms.common.api.Scope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppDiagnostics
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.core.common.UiText
+import com.tomasrepcik.shipwing.core.common.resolve
+import com.tomasrepcik.shipwing.core.common.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import org.koin.androidx.compose.koinViewModel
@@ -36,13 +41,14 @@ fun OnboardingRoute(
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
 ) {
+    val resources = LocalResources.current
     val viewModel: OnboardingViewModel = koinViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val systemCallbacks = OnboardingSystemCallbacks(
         openServiceAccountFilePicker = rememberServiceAccountPicker(viewModel),
         requestGoogleAuthorization = rememberGoogleAuthorization(viewModel),
         navigateBack = rememberOnboardingNavigation(onBack),
-        showMessage = snackbarHostState::showSnackbar,
+        showMessage = { message -> snackbarHostState.showSnackbar(message.resolve(resources)) },
     )
     LaunchedEffect(viewModel) {
         viewModel.effects.collect(systemCallbacks::handle)
@@ -70,7 +76,7 @@ private fun handleAuthorizationIntent(
     viewModel: OnboardingViewModel,
 ) {
     if (data == null) {
-        viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(CANCELLED_MESSAGE))
+        viewModel.onAction(OnboardingAction.GoogleAuthorizationFailed(uiText(R.string.google_auth_cancelled)))
         return
     }
     runCatching { client.getAuthorizationResultFromIntent(data) }
@@ -103,7 +109,7 @@ private suspend fun requestGoogleAuthorization(
 private fun OnboardingViewModel.submitAuthorization(result: AuthorizationResult) {
     val accessToken = result.accessToken
     val action = if (accessToken.isNullOrBlank()) {
-        OnboardingAction.GoogleAuthorizationFailed(MISSING_TOKEN_MESSAGE)
+        OnboardingAction.GoogleAuthorizationFailed(uiText(R.string.google_auth_missing_token))
     } else {
         OnboardingAction.GoogleAuthorizationSucceeded(accessToken)
     }
@@ -144,7 +150,7 @@ private data class OnboardingSystemCallbacks(
     val openServiceAccountFilePicker: () -> Unit,
     val requestGoogleAuthorization: suspend () -> Unit,
     val navigateBack: () -> Unit,
-    val showMessage: suspend (String) -> Unit,
+    val showMessage: suspend (UiText) -> Unit,
 ) {
     suspend fun handle(effect: OnboardingEffect) {
         when (effect) {
@@ -169,7 +175,7 @@ private fun googleAuthorizationRequest(): AuthorizationRequest = AuthorizationRe
     .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
     .build()
 
-private fun Throwable.authorizationMessage(): String {
+private fun Throwable.authorizationMessage(): UiText {
     val statusCode = (this as? ApiException)?.statusCode
     val failure = googleAuthorizationFailure(statusCode)
     AppDiagnostics.error(
@@ -187,28 +193,21 @@ private fun Throwable.authorizationMessage(): String {
 
 internal fun googleAuthorizationFailure(statusCode: Int?): GoogleAuthorizationFailure = when (statusCode) {
     CommonStatusCodes.INTERNAL_ERROR -> GoogleAuthorizationFailure(
-        message = INTERNAL_ERROR_MESSAGE,
+        message = uiText(R.string.google_auth_internal_error),
         code = AppErrorCode.UNKNOWN,
         isRetryable = true,
     )
-    CommonStatusCodes.DEVELOPER_ERROR -> GoogleAuthorizationFailure(OAUTH_CONFIGURATION_MESSAGE)
-    CommonStatusCodes.NETWORK_ERROR -> GoogleAuthorizationFailure(NETWORK_ERROR_MESSAGE)
-    CommonStatusCodes.CANCELED -> GoogleAuthorizationFailure(CANCELLED_MESSAGE)
-    else -> GoogleAuthorizationFailure(GENERIC_AUTHORIZATION_MESSAGE)
+    CommonStatusCodes.DEVELOPER_ERROR -> GoogleAuthorizationFailure(uiText(R.string.google_auth_configuration))
+    CommonStatusCodes.NETWORK_ERROR -> GoogleAuthorizationFailure(uiText(R.string.google_auth_network_error))
+    CommonStatusCodes.CANCELED -> GoogleAuthorizationFailure(uiText(R.string.google_auth_cancelled))
+    else -> GoogleAuthorizationFailure(uiText(R.string.google_auth_failed))
 }
 
 internal data class GoogleAuthorizationFailure(
-    val message: String,
+    val message: UiText,
     val code: AppErrorCode = AppErrorCode.UNAUTHORIZED,
     val isRetryable: Boolean = false,
 )
 
 private const val ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 private const val PLAY_REPORTING_SCOPE = "https://www.googleapis.com/auth/playdeveloperreporting"
-private const val MISSING_TOKEN_MESSAGE = "Google did not return an access token. Please try again."
-private const val OAUTH_CONFIGURATION_MESSAGE =
-    "Google authorization is not configured for this app build. Register its package name and SHA-1 in Google Cloud."
-private const val INTERNAL_ERROR_MESSAGE = "Google authorization is temporarily unavailable. Please try again."
-private const val NETWORK_ERROR_MESSAGE = "Google authorization needs a network connection. Please try again."
-private const val CANCELLED_MESSAGE = "Google authorization was cancelled."
-private const val GENERIC_AUTHORIZATION_MESSAGE = "Google authorization failed. Please try again."

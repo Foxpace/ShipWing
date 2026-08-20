@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.feature.settings.presentation.settings
 
 import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.model.AppSettings
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
@@ -10,7 +11,7 @@ data class SettingsUiState(
     val isLoading: Boolean = true,
     val settings: AppSettings = AppSettings(),
     val error: AppError? = null,
-    val userMessage: String? = null,
+    val userMessage: UiText? = null,
 )
 
 sealed interface SettingsAction {
@@ -30,5 +31,5 @@ sealed interface SettingsAction {
 sealed interface SettingsEffect {
     data object ConfirmEraseAll : SettingsEffect
     data object RestartAfterErase : SettingsEffect
-    data class ShowMessage(val message: String) : SettingsEffect
+    data class ShowMessage(val message: UiText) : SettingsEffect
 }

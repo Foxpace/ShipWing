@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
@@ -23,8 +24,12 @@ class AndroidNewBuildNotificationPublisher(context: Context) : NewBuildNotificat
 
     override fun createChannel(): AppResult<Unit> = runCatching {
         applicationContext.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "New Google Play builds", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "New builds discovered on enabled Google Play tracks"
+            NotificationChannel(
+                CHANNEL_ID,
+                applicationContext.getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = applicationContext.getString(R.string.notification_channel_description)
             },
         )
     }.fold(
@@ -36,9 +41,20 @@ class AndroidNewBuildNotificationPublisher(context: Context) : NewBuildNotificat
         if (!canPostNotifications()) return AppResult.Success(Unit)
         val androidNotification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("${notification.applicationName} · ${notification.accountLabel}")
+            .setContentTitle(
+                applicationContext.getString(
+                    R.string.notification_title,
+                    notification.applicationName,
+                    notification.accountLabel,
+                ),
+            )
             .setContentText(
-                "${notification.track} · ${notification.releaseName} · version ${notification.versionCode}",
+                applicationContext.getString(
+                    R.string.notification_build_content,
+                    notification.track,
+                    notification.releaseName,
+                    notification.versionCode,
+                ),
             )
             .setContentIntent(contentIntent(notification))
             .setAutoCancel(true)

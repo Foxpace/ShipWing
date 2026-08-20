@@ -2,7 +2,9 @@ package com.tomasrepcik.shipwing.feature.accounts.presentation.accounts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.RemoveAccountUseCase
@@ -58,7 +60,7 @@ class AccountsViewModel(
     private fun perform(operation: suspend () -> AppResult<Unit>) {
         viewModelScope.launch {
             if (operation() is AppResult.Failure) {
-                _effects.send(AccountsEffect.ShowMessage("The account could not be updated."))
+                _effects.send(AccountsEffect.ShowMessage(uiText(R.string.account_update_failed)))
             }
         }
     }

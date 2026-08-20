@@ -3,6 +3,7 @@ package com.tomasrepcik.shipwing.feature.applications.presentation
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.AppIdentity
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationGroup
+import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationGroupKey
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationSort
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsUiState
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.InstalledFilter
@@ -56,15 +57,24 @@ class ApplicationsUiStateTest {
 
         // WHEN
         val labels = listOf(
-            accountState.groupLabel(ALPHA),
-            installedState.groupLabel(ALPHA),
-            installedState.groupLabel(CHARLIE),
-            updateState.groupLabel(ALPHA),
-            recentState.groupLabel(ALPHA),
+            accountState.groupKey(ALPHA),
+            installedState.groupKey(ALPHA),
+            installedState.groupKey(CHARLIE),
+            updateState.groupKey(ALPHA),
+            recentState.groupKey(ALPHA),
         )
 
         // THEN
-        assertEquals(listOf("Team A", "Installed", "Not installed", "Update available", "2026-08-10"), labels)
+        assertEquals(
+            listOf(
+                ApplicationGroupKey.Dynamic("Team A"),
+                ApplicationGroupKey.Installed,
+                ApplicationGroupKey.NotInstalled,
+                ApplicationGroupKey.UpdateAvailable,
+                ApplicationGroupKey.Dynamic("2026-08-10"),
+            ),
+            labels,
+        )
     }
 
     private fun state(group: ApplicationGroup) = ApplicationsUiState(group = group)

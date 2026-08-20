@@ -1,8 +1,10 @@
 package com.tomasrepcik.shipwing.feature.downloads.presentation
 
+import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsAction
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsEffect
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsViewModel
@@ -87,6 +89,9 @@ class DownloadsViewModelTest {
             // THEN
             assertNull(sut.state.value.pendingDowngradeId)
             assertEquals(listOf("download-id"), installation.confirmed)
-            assertEquals(DownloadsEffect.ShowMessage("Downgrade queued."), effect.await())
+            assertEquals(
+                DownloadsEffect.ShowMessage(uiText(R.string.download_downgrade_queued)),
+                effect.await(),
+            )
         }
 }
