@@ -5,6 +5,7 @@ package com.tomasrepcik.shipwing.feature.history.presentation.history
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,14 +16,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
@@ -47,7 +49,6 @@ fun HistoryScreen(state: HistoryUiState, modifier: Modifier = Modifier) {
         topBar = {
             ShipWingTopBar(
                 stringResource(R.string.history_title),
-                subtitle = stringResource(R.string.history_subtitle),
             )
         },
     ) { padding ->
@@ -77,8 +78,13 @@ private fun HistoryEmptyState(userMessage: UiText?, modifier: Modifier) {
 private fun HistoryEntries(entries: List<InstallationHistory>, modifier: Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = ShipWingSpacing.screen,
+            top = ShipWingSpacing.compact,
+            end = ShipWingSpacing.screen,
+            bottom = ShipWingSpacing.section,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
     ) {
         items(entries, key = InstallationHistory::id) { entry -> HistoryEntryCard(entry) }
     }
@@ -87,17 +93,42 @@ private fun HistoryEntries(entries: List<InstallationHistory>, modifier: Modifie
 @Composable
 private fun HistoryEntryCard(entry: InstallationHistory) {
     ShipWingCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(entry.applicationName, style = MaterialTheme.typography.titleMedium)
-            StatusPill(
-                entry.result.displayLabel(),
-                if (entry.result == InstallResult.COMPLETED) StatusTone.SUCCESS else StatusTone.ERROR,
+        Column(
+            Modifier.padding(ShipWingSpacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+            ) {
+                Text(
+                    entry.applicationName,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusPill(
+                    entry.result.displayLabel(),
+                    if (entry.result == InstallResult.COMPLETED) StatusTone.SUCCESS else StatusTone.ERROR,
+                )
+            }
+            Text(
+                stringResource(
+                    R.string.history_entry_summary,
+                    entry.action.displayLabel(),
+                    entry.track,
+                    entry.versionCode,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(entry.action.displayLabel())
-            Text(stringResource(R.string.details_track_version, entry.track, entry.versionCode))
-            Text(historyTimeFormat().format(entry.timestamp.atZone(ZoneId.systemDefault())))
+            Text(
+                historyTimeFormat().format(entry.timestamp.atZone(ZoneId.systemDefault())),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             entry.safeDiagnostic?.let { diagnostic ->
-                Text(diagnostic, style = MaterialTheme.typography.bodySmall)
+                Text(diagnostic, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
     }

@@ -25,11 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.localized
 
@@ -45,7 +45,6 @@ fun OnboardingScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.onboarding_title),
-                subtitle = stringResource(R.string.onboarding_subtitle),
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(OnboardingAction.BackClicked) },
             )
@@ -53,8 +52,8 @@ fun OnboardingScreen(
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState()).padding(ShipWingSpacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
         ) {
             GoogleAccountOption(state, onAction)
             ServiceAccountOption(state, onAction)
@@ -65,10 +64,13 @@ fun OnboardingScreen(
 @Composable
 private fun GoogleAccountOption(state: OnboardingUiState, onAction: (OnboardingAction) -> Unit) {
     ShipWingCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.padding(ShipWingSpacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppTile("G", icon = Icons.Outlined.AccountCircle)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = ShipWingSpacing.item)) {
                     Text(
                         stringResource(R.string.onboarding_google_account),
                         style = MaterialTheme.typography.titleMedium,
@@ -98,10 +100,13 @@ private fun GoogleAccountOption(state: OnboardingUiState, onAction: (OnboardingA
 @Composable
 private fun ServiceAccountOption(state: OnboardingUiState, onAction: (OnboardingAction) -> Unit) {
     ShipWingCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.padding(ShipWingSpacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppTile("S", icon = Icons.Outlined.Key)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = ShipWingSpacing.item)) {
                     Text(
                         stringResource(R.string.onboarding_service_account),
                         style = MaterialTheme.typography.titleMedium,
@@ -121,7 +126,7 @@ private fun ServiceAccountOption(state: OnboardingUiState, onAction: (Onboarding
                 modifier = Modifier.fillMaxWidth(),
                 supportingText = state.userMessage?.let { message -> ({ Text(message.localized()) }) },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
                 OutlinedButton(
                     onClick = { onAction(OnboardingAction.ServiceAccountFilePickerClicked) },
                     modifier = Modifier.weight(1f),

@@ -44,14 +44,12 @@
     <string name="error_unknown">Niečo sa pokazilo. Skúste to znova.</string>
 
     <string name="accounts_title">Účty</string>
-    <string name="accounts_subtitle">Prístup ku Google Play</string>
     <string name="accounts_empty_title">Žiadne účty</string>
     <string name="accounts_empty_message">Začnite pripojením prístupu ku Google Play Console.</string>
     <string name="account_remove_title">Odstrániť %1$s?</string>
     <string name="account_remove_google_message">ShipWing zruší autorizáciu Google a potom odstráni prihlasovacie údaje, metadáta, obľúbené položky, stiahnuté súbory, nastavenia a históriu tohto účtu.</string>
     <string name="account_remove_service_message">ShipWing odstráni lokálne prihlasovacie údaje, metadáta, obľúbené položky, stiahnuté súbory, nastavenia a históriu tohto účtu. Kľúč zostane aktívny v Google Cloud.</string>
     <string name="account_display_name">Zobrazovaný názov</string>
-    <string name="account_email_immutable">E-mail účtu nie je možné zmeniť.</string>
     <string name="account_options">Možnosti účtu</string>
     <string name="account_remove">Odstrániť účet</string>
     <string name="account_type_google">Google</string>
@@ -62,7 +60,6 @@
     <string name="account_update_failed">Účet sa nepodarilo aktualizovať.</string>
 
     <string name="onboarding_title">Pridať účet</string>
-    <string name="onboarding_subtitle">Vyberte spôsob pripojenia</string>
     <string name="onboarding_google_account">Účet Google</string>
     <string name="onboarding_google_description">Prihláste sa s prístupom Android Publisher a Play Developer Reporting.</string>
     <string name="onboarding_service_account">Servisný účet</string>
@@ -75,7 +72,6 @@
     <string name="google_auth_cancelled">Autorizácia Google bola zrušená.</string>
     <string name="google_auth_failed">Autorizácia Google zlyhala. Skúste to znova.</string>
 
-    <string name="applications_subtitle">Vaše testovacie buildy z Google Play</string>
     <string name="applications_search_hint">Hľadať názov alebo balík</string>
     <string name="applications_empty_title">Žiadne aplikácie</string>
     <string name="applications_empty_message">Pridajte účet alebo zmeňte aktuálne filtre.</string>
@@ -151,9 +147,7 @@
     <string name="build_state_failed">Zlyhal</string>
 
     <string name="downloads_title">Stiahnuté</string>
-    <string name="downloads_subtitle">Zašifrované v tomto zariadení</string>
     <string name="downloads_protected_storage">Chránené úložisko</string>
-    <string name="downloads_protected_storage_description">Súbory APK zostávajú súkromné a zašifrované</string>
     <string name="downloads_empty_title">Žiadne stiahnuté buildy</string>
     <string name="downloads_empty_message">Stiahnuté buildy sa zobrazia tu.</string>
     <string name="downloads_downgrade_title">Odinštalovať aktuálnu aplikáciu?</string>
@@ -169,7 +163,7 @@
     <string name="download_downgrade_queued">Inštalácia staršej verzie bola zaradená do frontu.</string>
 
     <string name="history_title">História</string>
-    <string name="history_subtitle">Posledné pokusy o inštaláciu</string>
+    <string name="history_entry_summary">%1$s · %2$s · verzia %3$d</string>
     <string name="history_empty_title">Žiadna história inštalácií</string>
     <string name="history_empty_message">Dokončené, zlyhané a zrušené pokusy sa zobrazia tu.</string>
     <string name="install_result_completed">Dokončené</string>
@@ -181,32 +175,25 @@
     <string name="install_action_downgrade">Staršia verzia</string>
 
     <string name="settings_title">Nastavenia</string>
-    <string name="settings_subtitle">Súkromie, vzhľad a aktualizácie</string>
     <string name="settings_privacy">Súkromie</string>
     <string name="settings_privacy_lock">Biometrický zámok súkromia</string>
-    <string name="settings_privacy_lock_description">Uzamknúť po 10 minútach na pozadí s možnosťou použiť kód zariadenia.</string>
+    <string name="settings_privacy_lock_description">Uzamknúť po 10 minútach na pozadí.</string>
     <string name="settings_appearance">Vzhľad</string>
     <string name="settings_data_usage">Využitie dát</string>
     <string name="settings_cellular_metadata">Použiť mobilné dáta pre metadáta</string>
-    <string name="settings_cellular_metadata_description">Povoliť obnovu metadát aplikácií a vydaní cez mobilné dáta. Stiahnutie APK stále vyžaduje jednorazové potvrdenie.</string>
+    <string name="settings_cellular_metadata_description">Obnovovať údaje aplikácií a vydaní cez mobilné dáta.</string>
     <string name="settings_notifications">Upozornenia</string>
     <string name="track_internal">Interné testovanie</string>
     <string name="track_internal_short">Interné</string>
-    <string name="track_internal_description">Upozorniť na nové buildy interného testovania.</string>
     <string name="track_closed">Uzavreté testovanie</string>
     <string name="track_closed_short">Uzavreté</string>
-    <string name="track_closed_description">Upozorniť na nové buildy uzavretého testovania a vlastných trackov.</string>
     <string name="track_open">Otvorené testovanie</string>
     <string name="track_open_short">Otvorené</string>
-    <string name="track_open_description">Upozorniť na nové buildy otvoreného testovania.</string>
     <string name="track_production">Produkcia</string>
-    <string name="track_production_description">Upozorniť na nové produkčné buildy.</string>
     <string name="settings_local_data">Lokálne dáta</string>
     <string name="settings_erase_all">Vymazať všetky dáta ShipWing</string>
     <string name="settings_erase_title">Vymazať všetky lokálne dáta?</string>
     <string name="settings_erase_message">Účty, prihlasovacie údaje, metadáta, zašifrované APK, nastavenia a história sa vymažú.</string>
-    <string name="settings_app_theme">Motív aplikácie</string>
-    <string name="settings_app_theme_description">Použiť motív zariadenia alebo vždy svetlý či tmavý vzhľad.</string>
     <string name="theme_system">Systém</string>
     <string name="theme_light">Svetlý</string>
     <string name="theme_dark">Tmavý</string>

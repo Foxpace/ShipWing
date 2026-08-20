@@ -21,14 +21,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.UiText
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.InfoRow
@@ -57,7 +58,6 @@ fun BuildDetailsScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.build_title),
-                subtitle = state.build?.track,
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(BuildDetailsAction.BackClicked) },
             )
@@ -116,14 +116,32 @@ private fun BuildDetailsContent(
     modifier: Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ShipWingSpacing.screen),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
     ) {
-        AppTile(build.applicationName)
-        Text(build.applicationName, style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.build_account_track, build.accountLabel, build.track))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+        ) {
+            AppTile(build.applicationName)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2),
+            ) {
+                Text(build.applicationName, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.build_account_track, build.accountLabel, build.track),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         ShipWingCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.padding(ShipWingSpacing.screen),
+                verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+            ) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(build.releaseName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     StatusPill(build.state.displayLabel(), build.state.statusTone())
@@ -144,7 +162,7 @@ private fun BuildDetailsContent(
             build.releaseNotes
         }
         ShipWingCard(Modifier.fillMaxWidth()) {
-            Text(releaseNotes, modifier = Modifier.padding(18.dp))
+            Text(releaseNotes, modifier = Modifier.padding(ShipWingSpacing.screen))
         }
         userMessage?.let { message -> Text(message.localized(), color = MaterialTheme.colorScheme.error) }
         Button(

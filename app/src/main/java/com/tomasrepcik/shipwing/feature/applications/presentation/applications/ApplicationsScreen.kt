@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
@@ -41,11 +40,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.localized
 import com.tomasrepcik.shipwing.core.model.AccountId
@@ -65,7 +64,6 @@ fun ApplicationsScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.app_name),
-                subtitle = stringResource(R.string.applications_subtitle),
                 actions = {
                     IconButton(onClick = { onAction(ApplicationsAction.RefreshClicked) }) {
                         Icon(
@@ -98,14 +96,17 @@ fun ApplicationsScreen(
                     placeholder = { Text(stringResource(R.string.applications_search_hint)) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                     ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = ShipWingSpacing.screen,
+                        vertical = ShipWingSpacing.compact,
+                    ),
                 )
                 FilterControls(state, onAction)
                 when {
@@ -132,7 +133,7 @@ private fun ManualPackageDialog(state: ApplicationsUiState, onAction: (Applicati
         onDismissRequest = { onAction(ApplicationsAction.ManualPackageCancelled) },
         title = { Text(stringResource(R.string.applications_add_package_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
                 Text(stringResource(R.string.applications_add_package_message))
                 TextButton(onClick = { accountsExpanded = true }) { Text(selectedLabel) }
                 DropdownMenu(expanded = accountsExpanded, onDismissRequest = { accountsExpanded = false }) {
@@ -172,8 +173,8 @@ private fun ManualPackageDialog(state: ApplicationsUiState, onAction: (Applicati
 private fun FilterControls(state: ApplicationsUiState, onAction: (ApplicationsAction) -> Unit) {
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = ShipWingSpacing.screen),
+        horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact),
     ) {
         item {
             FilterChip(
@@ -282,8 +283,13 @@ private fun ApplicationList(
     val groupedApplications = state.visibleApplications.groupBy(state::groupKey)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = ShipWingSpacing.screen,
+            top = ShipWingSpacing.item,
+            end = ShipWingSpacing.screen,
+            bottom = ShipWingSpacing.section,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
     ) {
         groupedApplications.forEach { (group, applications) ->
             if (group != null) {
@@ -291,7 +297,7 @@ private fun ApplicationList(
                     Text(
                         group.displayLabel(),
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = ShipWingSpacing.compact),
                     )
                 }
             }

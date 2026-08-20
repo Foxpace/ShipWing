@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -111,8 +112,9 @@ fun ShipWingNavigation(
 @Composable
 private fun MainNavigationBar(navController: NavHostController, currentRoute: String?) {
     NavigationBar(
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-            .shadow(8.dp, MaterialTheme.shapes.extraLarge),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            .shadow(2.dp, MaterialTheme.shapes.extraLarge)
+            .clip(MaterialTheme.shapes.extraLarge),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {

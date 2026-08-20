@@ -24,11 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
@@ -56,15 +56,23 @@ fun ApplicationDetailsScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.details_title),
-                subtitle = state.packageName,
                 navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 onNavigationClick = { onAction(ApplicationDetailsAction.BackClicked) },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ShipWingCard(
+                Modifier.fillMaxWidth().padding(
+                    horizontal = ShipWingSpacing.screen,
+                    vertical = ShipWingSpacing.compact,
+                ),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+                ) {
                     AppTile(state.packageName.substringAfterLast('.'))
                     Text(
                         state.packageName,
@@ -81,8 +89,12 @@ fun ApplicationDetailsScreen(
             }
             NotificationRules(state, onAction)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(
+                    horizontal = ShipWingSpacing.screen,
+                    vertical = ShipWingSpacing.compact,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
                     value = state.versionLookup,
@@ -96,15 +108,19 @@ fun ApplicationDetailsScreen(
                 }
             }
             state.lookupMessage?.let { message ->
-                Text(message.localized(), modifier = Modifier.padding(horizontal = 16.dp))
+                Text(
+                    message.localized(),
+                    modifier = Modifier.padding(horizontal = ShipWingSpacing.screen),
+                )
             }
             when {
-                state.isLoading -> LoadingState()
+                state.isLoading -> LoadingState(Modifier.weight(1f))
                 state.releases.isEmpty() -> EmptyState(
                     title = stringResource(R.string.details_empty_title),
                     message = state.userMessage?.localized() ?: stringResource(R.string.details_empty_message),
+                    modifier = Modifier.weight(1f),
                 )
-                else -> ReleaseList(state.releases, onAction)
+                else -> ReleaseList(state.releases, onAction, Modifier.weight(1f))
             }
         }
     }
@@ -116,73 +132,91 @@ private fun NotificationRules(
     onAction: (ApplicationDetailsAction) -> Unit,
 ) {
     val notifications = state.applicationNotifications
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    ShipWingCard(
+        Modifier.fillMaxWidth().padding(
+            horizontal = ShipWingSpacing.screen,
+            vertical = ShipWingSpacing.compact,
+        ),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.details_notification_override), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.details_notification_override_description),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Switch(
-            checked = notifications.override == NotificationOverride.CUSTOM,
-            onCheckedChange = { enabled ->
-                onAction(
-                    ApplicationDetailsAction.NotificationOverrideChanged(
-                        if (enabled) NotificationOverride.CUSTOM else NotificationOverride.INHERIT_GLOBAL,
-                    ),
-                )
-            },
-        )
-    }
-    if (notifications.override == NotificationOverride.CUSTOM) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            NotificationRuleSwitch(
-                stringResource(R.string.track_internal_short),
-                notifications.rules.internal.isEnabled,
-            ) { enabled ->
-                onAction(
-                    ApplicationDetailsAction.TrackNotificationChanged(
-                        TrackType.INTERNAL,
-                        NotificationStatus.from(enabled),
-                    ),
-                )
-            }
-            NotificationRuleSwitch(
-                stringResource(R.string.track_closed_short),
-                notifications.rules.closed.isEnabled,
-            ) { enabled ->
-                onAction(
-                    ApplicationDetailsAction.TrackNotificationChanged(
-                        TrackType.CLOSED,
-                        NotificationStatus.from(enabled),
-                    ),
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.details_notification_override),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(R.string.details_notification_override_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = notifications.override == NotificationOverride.CUSTOM,
+                    onCheckedChange = { enabled ->
+                        onAction(
+                            ApplicationDetailsAction.NotificationOverrideChanged(
+                                if (enabled) {
+                                    NotificationOverride.CUSTOM
+                                } else {
+                                    NotificationOverride.INHERIT_GLOBAL
+                                },
+                            ),
+                        )
+                    },
+                    modifier = Modifier.padding(start = ShipWingSpacing.item),
                 )
             }
-            NotificationRuleSwitch(
-                stringResource(R.string.track_open_short),
-                notifications.rules.open.isEnabled,
-            ) { enabled ->
-                onAction(
-                    ApplicationDetailsAction.TrackNotificationChanged(
-                        TrackType.OPEN,
-                        NotificationStatus.from(enabled),
-                    ),
-                )
-            }
-            NotificationRuleSwitch(
-                stringResource(R.string.track_production),
-                notifications.rules.production.isEnabled,
-            ) { enabled ->
-                onAction(
-                    ApplicationDetailsAction.TrackNotificationChanged(
-                        TrackType.PRODUCTION,
-                        NotificationStatus.from(enabled),
-                    ),
-                )
+            if (notifications.override == NotificationOverride.CUSTOM) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = ShipWingSpacing.screen)) {
+                    NotificationRuleSwitch(
+                        stringResource(R.string.track_internal_short),
+                        notifications.rules.internal.isEnabled,
+                    ) { enabled ->
+                        onAction(
+                            ApplicationDetailsAction.TrackNotificationChanged(
+                                TrackType.INTERNAL,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
+                    }
+                    NotificationRuleSwitch(
+                        stringResource(R.string.track_closed_short),
+                        notifications.rules.closed.isEnabled,
+                    ) { enabled ->
+                        onAction(
+                            ApplicationDetailsAction.TrackNotificationChanged(
+                                TrackType.CLOSED,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
+                    }
+                    NotificationRuleSwitch(
+                        stringResource(R.string.track_open_short),
+                        notifications.rules.open.isEnabled,
+                    ) { enabled ->
+                        onAction(
+                            ApplicationDetailsAction.TrackNotificationChanged(
+                                TrackType.OPEN,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
+                    }
+                    NotificationRuleSwitch(
+                        stringResource(R.string.track_production),
+                        notifications.rules.production.isEnabled,
+                    ) { enabled ->
+                        onAction(
+                            ApplicationDetailsAction.TrackNotificationChanged(
+                                TrackType.PRODUCTION,
+                                NotificationStatus.from(enabled),
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -200,25 +234,44 @@ private fun NotificationRuleSwitch(label: String, checked: Boolean, onChanged: (
 }
 
 @Composable
-private fun ReleaseList(releases: List<ReleaseBuild>, onAction: (ApplicationDetailsAction) -> Unit) {
+private fun ReleaseList(
+    releases: List<ReleaseBuild>,
+    onAction: (ApplicationDetailsAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            start = ShipWingSpacing.screen,
+            top = ShipWingSpacing.compact,
+            end = ShipWingSpacing.screen,
+            bottom = ShipWingSpacing.section,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
     ) {
         items(releases, key = { release -> "${release.track}:${release.versionCode}" }) { release ->
             ShipWingCard(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onAction(ApplicationDetailsAction.BuildClicked(release)) },
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(
+                    Modifier.padding(ShipWingSpacing.screen),
+                    verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2),
+                ) {
                     Text(release.releaseName, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.details_track_version, release.track, release.versionCode))
+                    Text(
+                        stringResource(R.string.details_track_version, release.track, release.versionCode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(
                         stringResource(
                             R.string.details_lifecycle_state,
                             release.lifecycleStatus.replaceFirstChar(Char::titlecase),
                             release.state.displayLabel(),
                         ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

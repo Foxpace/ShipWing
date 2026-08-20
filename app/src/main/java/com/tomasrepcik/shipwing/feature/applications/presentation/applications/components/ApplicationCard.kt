@@ -17,10 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
 import com.tomasrepcik.shipwing.core.designsystem.StatusTone
 import com.tomasrepcik.shipwing.core.model.ApplicationSummary
@@ -34,9 +34,9 @@ fun ApplicationCard(
 ) {
     ShipWingCard(modifier = modifier.fillMaxWidth(), onClick = onOpen) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
+            horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
         ) {
             AppTile(application.name)
             ApplicationIdentity(application, Modifier.weight(1f))
@@ -48,14 +48,14 @@ fun ApplicationCard(
 @Composable
 private fun ApplicationIdentity(application: ApplicationSummary, modifier: Modifier = Modifier) {
     val (statusLabel, statusTone) = applicationStatus(application)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2)) {
         Text(application.name, style = MaterialTheme.typography.titleMedium)
         Text(
             application.identity.packageName,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
             StatusPill(application.accountLabel)
             StatusPill(statusLabel, statusTone)
         }

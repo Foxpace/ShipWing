@@ -26,11 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
@@ -54,24 +54,26 @@ fun DownloadsScreen(
         topBar = {
             ShipWingTopBar(
                 stringResource(R.string.downloads_title),
-                subtitle = stringResource(R.string.downloads_subtitle),
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ShipWingCard(
+                Modifier.fillMaxWidth().padding(
+                    horizontal = ShipWingSpacing.screen,
+                    vertical = ShipWingSpacing.compact,
+                ),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     AppTile(stringResource(R.string.downloads_protected_storage), icon = Icons.Outlined.Lock)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(
-                            stringResource(R.string.downloads_protected_storage),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            stringResource(R.string.downloads_protected_storage_description),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    Text(
+                        stringResource(R.string.downloads_protected_storage),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f).padding(start = ShipWingSpacing.item),
+                    )
                     Text(
                         Formatter.formatShortFileSize(context, state.storageBytes),
                         style = MaterialTheme.typography.labelLarge,
@@ -114,8 +116,13 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadList(downloads: List<DownloadRecord>, onAction: (DownloadsAction) -> Unit) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = ShipWingSpacing.screen,
+            top = ShipWingSpacing.compact,
+            end = ShipWingSpacing.screen,
+            bottom = ShipWingSpacing.section,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
     ) {
         items(downloads, key = DownloadRecord::id) { download ->
             DownloadCard(

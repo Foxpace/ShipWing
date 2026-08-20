@@ -49,6 +49,7 @@ import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.EmptyState
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.designsystem.localized
@@ -68,7 +69,6 @@ fun AccountsScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.accounts_title),
-                subtitle = stringResource(R.string.accounts_subtitle),
                 actions = {
                     IconButton(onClick = { onAction(AccountsAction.AddClicked) }) {
                         Icon(Icons.Default.Add, contentDescription = stringResource(R.string.action_add_account))
@@ -86,8 +86,13 @@ fun AccountsScreen(
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(
+                    start = ShipWingSpacing.screen,
+                    top = ShipWingSpacing.compact,
+                    end = ShipWingSpacing.screen,
+                    bottom = ShipWingSpacing.section,
+                ),
+                verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
             ) {
                 items(state.accounts, key = { account -> account.id.value }) { account ->
                     AccountCard(account, onAction)
@@ -124,14 +129,17 @@ fun AccountsScreen(
 private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> Unit) {
     var label by remember(account.label) { mutableStateOf(account.label) }
     ShipWingCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.padding(ShipWingSpacing.screen),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ProviderIcon(account.type)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Spacer(Modifier.width(ShipWingSpacing.item))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2)) {
                     Text(account.label, style = MaterialTheme.typography.titleMedium)
                     Text(
                         account.email,
@@ -156,7 +164,6 @@ private fun AccountCard(account: AccountProfile, onAction: (AccountsAction) -> U
                 value = label,
                 onValueChange = { value -> label = value },
                 label = { Text(stringResource(R.string.account_display_name)) },
-                supportingText = { Text(stringResource(R.string.account_email_immutable)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

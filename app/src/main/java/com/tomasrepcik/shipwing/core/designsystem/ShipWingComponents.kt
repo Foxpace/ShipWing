@@ -2,10 +2,9 @@
 
 package com.tomasrepcik.shipwing.core.designsystem
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -29,14 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 
 @Composable
 fun ShipWingTopBar(
     title: String,
-    subtitle: String? = null,
     navigationIcon: ImageVector? = null,
     onNavigationClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -44,18 +41,7 @@ fun ShipWingTopBar(
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                subtitle?.let { value ->
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         },
         navigationIcon = {
             if (navigationIcon != null && onNavigationClick != null) {
@@ -75,7 +61,7 @@ fun ShipWingCard(
     content: @Composable () -> Unit,
 ) {
     val cardModifier = modifier.shadow(
-        elevation = 4.dp,
+        elevation = 1.dp,
         shape = MaterialTheme.shapes.large,
         ambientColor = Color.Black.copy(alpha = 0.10f),
         spotColor = Color.Black.copy(alpha = 0.12f),
@@ -85,6 +71,7 @@ fun ShipWingCard(
             modifier = cardModifier,
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             content = content,
         )
     } else {
@@ -93,6 +80,7 @@ fun ShipWingCard(
             modifier = cardModifier,
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             content = content,
         )
     }
@@ -106,12 +94,12 @@ fun AppTile(
     tint: Color = MaterialTheme.colorScheme.primary,
 ) {
     Box(
-        modifier = modifier.size(52.dp)
-            .background(tint.copy(alpha = 0.13f), RoundedCornerShape(16.dp)),
+        modifier = modifier.size(48.dp)
+            .background(tint.copy(alpha = 0.12f), MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(25.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
         } else {
             Text(
                 text = label.trim().firstOrNull()?.uppercase() ?: "A",

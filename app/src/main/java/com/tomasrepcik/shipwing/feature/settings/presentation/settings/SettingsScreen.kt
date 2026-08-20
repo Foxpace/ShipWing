@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -24,11 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.designsystem.LoadingState
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
+import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTopBar
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.ThemeMode
@@ -46,96 +48,78 @@ fun SettingsScreen(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            ShipWingTopBar(
-                stringResource(R.string.settings_title),
-                subtitle = stringResource(R.string.settings_subtitle),
-            )
+            ShipWingTopBar(stringResource(R.string.settings_title))
         },
     ) { padding ->
         if (state.isLoading) {
             LoadingState(Modifier.padding(padding))
         } else {
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(bottom = ShipWingSpacing.section),
             ) {
                 SettingsSectionTitle(stringResource(R.string.settings_privacy))
-                SettingSwitch(
-                    title = stringResource(R.string.settings_privacy_lock),
-                    description = stringResource(R.string.settings_privacy_lock_description),
-                    checked = state.settings.privacyLockEnabled,
-                    onCheckedChange = { enabled -> onAction(SettingsAction.PrivacyLockChanged(enabled)) },
-                )
+                SettingsCard {
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_privacy_lock),
+                        description = stringResource(R.string.settings_privacy_lock_description),
+                        checked = state.settings.privacyLockEnabled,
+                        onCheckedChange = { enabled -> onAction(SettingsAction.PrivacyLockChanged(enabled)) },
+                    )
+                }
                 SettingsSectionTitle(stringResource(R.string.settings_appearance))
-                ThemeModeSelector(
-                    selected = state.settings.themeMode,
-                    onSelected = { themeMode -> onAction(SettingsAction.ThemeModeChanged(themeMode)) },
-                )
+                SettingsCard {
+                    ThemeModeSelector(
+                        selected = state.settings.themeMode,
+                        onSelected = { themeMode -> onAction(SettingsAction.ThemeModeChanged(themeMode)) },
+                    )
+                }
                 SettingsSectionTitle(stringResource(R.string.settings_data_usage))
-                SettingSwitch(
-                    title = stringResource(R.string.settings_cellular_metadata),
-                    description = stringResource(R.string.settings_cellular_metadata_description),
-                    checked = state.settings.allowCellularMetadata,
-                    onCheckedChange = { enabled -> onAction(SettingsAction.CellularMetadataChanged(enabled)) },
-                )
+                SettingsCard {
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_cellular_metadata),
+                        description = stringResource(R.string.settings_cellular_metadata_description),
+                        checked = state.settings.allowCellularMetadata,
+                        onCheckedChange = { enabled -> onAction(SettingsAction.CellularMetadataChanged(enabled)) },
+                    )
+                }
                 SettingsSectionTitle(stringResource(R.string.settings_notifications))
-                SettingSwitch(
-                    title = stringResource(R.string.track_internal),
-                    description = stringResource(R.string.track_internal_description),
-                    checked = notificationRules.internal.isEnabled,
-                    onCheckedChange = { enabled ->
-                        onAction(
-                            SettingsAction.TrackNotificationsChanged(
-                                TrackType.INTERNAL,
-                                NotificationStatus.from(enabled),
-                            ),
-                        )
-                    },
-                )
-                SettingSwitch(
-                    title = stringResource(R.string.track_closed),
-                    description = stringResource(R.string.track_closed_description),
-                    checked = notificationRules.closed.isEnabled,
-                    onCheckedChange = { enabled ->
-                        onAction(
-                            SettingsAction.TrackNotificationsChanged(
-                                TrackType.CLOSED,
-                                NotificationStatus.from(enabled),
-                            ),
-                        )
-                    },
-                )
-                SettingSwitch(
-                    title = stringResource(R.string.track_open),
-                    description = stringResource(R.string.track_open_description),
-                    checked = notificationRules.open.isEnabled,
-                    onCheckedChange = { enabled ->
-                        onAction(
-                            SettingsAction.TrackNotificationsChanged(
-                                TrackType.OPEN,
-                                NotificationStatus.from(enabled),
-                            ),
-                        )
-                    },
-                )
-                SettingSwitch(
-                    title = stringResource(R.string.track_production),
-                    description = stringResource(R.string.track_production_description),
-                    checked = notificationRules.production.isEnabled,
-                    onCheckedChange = { enabled ->
-                        onAction(
-                            SettingsAction.TrackNotificationsChanged(
-                                TrackType.PRODUCTION,
-                                NotificationStatus.from(enabled),
-                            ),
-                        )
-                    },
-                )
+                SettingsCard {
+                    NotificationSwitch(
+                        title = stringResource(R.string.track_internal),
+                        checked = notificationRules.internal.isEnabled,
+                        track = TrackType.INTERNAL,
+                        onAction = onAction,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NotificationSwitch(
+                        title = stringResource(R.string.track_closed),
+                        checked = notificationRules.closed.isEnabled,
+                        track = TrackType.CLOSED,
+                        onAction = onAction,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NotificationSwitch(
+                        title = stringResource(R.string.track_open),
+                        checked = notificationRules.open.isEnabled,
+                        track = TrackType.OPEN,
+                        onAction = onAction,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NotificationSwitch(
+                        title = stringResource(R.string.track_production),
+                        checked = notificationRules.production.isEnabled,
+                        track = TrackType.PRODUCTION,
+                        onAction = onAction,
+                    )
+                }
                 SettingsSectionTitle(stringResource(R.string.settings_local_data))
-                Button(
+                OutlinedButton(
                     onClick = { onAction(SettingsAction.EraseAllClicked) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
+                        .padding(horizontal = ShipWingSpacing.screen),
                 ) {
                     Text(stringResource(R.string.settings_erase_all))
                 }
@@ -166,26 +150,16 @@ private fun ThemeModeSelector(
     selected: ThemeMode,
     onSelected: (ThemeMode) -> Unit,
 ) {
-    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(stringResource(R.string.settings_app_theme), style = MaterialTheme.typography.titleSmall)
-            Text(
-                stringResource(R.string.settings_app_theme_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+    ) {
+        ThemeMode.entries.forEachIndexed { index, themeMode ->
+            SegmentedButton(
+                selected = themeMode == selected,
+                onClick = { onSelected(themeMode) },
+                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                label = { Text(themeMode.displayName()) },
             )
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            ) {
-                ThemeMode.entries.forEachIndexed { index, themeMode ->
-                    SegmentedButton(
-                        selected = themeMode == selected,
-                        onClick = { onSelected(themeMode) },
-                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                        label = { Text(themeMode.displayName()) },
-                    )
-                }
-            }
         }
     }
 }
@@ -202,33 +176,61 @@ private fun SettingsSectionTitle(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 6.dp),
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(
+            start = ShipWingSpacing.screen,
+            top = ShipWingSpacing.section,
+            end = ShipWingSpacing.screen,
+            bottom = ShipWingSpacing.compact,
+        ),
     )
 }
 
 @Composable
-private fun SettingSwitch(
+private fun SettingsCard(content: @Composable () -> Unit) {
+    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = ShipWingSpacing.screen)) {
+        Column(content = { content() })
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
     title: String,
-    description: String,
+    description: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            description?.let { value ->
                 Text(
-                    description,
+                    value,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.padding(start = ShipWingSpacing.item),
+        )
+    }
+}
+
+@Composable
+private fun NotificationSwitch(
+    title: String,
+    checked: Boolean,
+    track: TrackType,
+    onAction: (SettingsAction) -> Unit,
+) {
+    SettingSwitchRow(title = title, checked = checked) { enabled ->
+        onAction(SettingsAction.TrackNotificationsChanged(track, NotificationStatus.from(enabled)))
     }
 }
 

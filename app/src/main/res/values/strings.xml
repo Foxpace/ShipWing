@@ -44,14 +44,12 @@
     <string name="error_unknown">Something went wrong. Please try again.</string>
 
     <string name="accounts_title">Accounts</string>
-    <string name="accounts_subtitle">Google Play access</string>
     <string name="accounts_empty_title">No accounts</string>
     <string name="accounts_empty_message">Connect Google Play Console access to begin.</string>
     <string name="account_remove_title">Remove %1$s?</string>
     <string name="account_remove_google_message">ShipWing will revoke Google access, then delete this account\'s credentials, metadata, favorites, downloads, preferences, and history.</string>
     <string name="account_remove_service_message">ShipWing will delete this account\'s local credentials, metadata, favorites, downloads, preferences, and history. The key remains active in Google Cloud.</string>
     <string name="account_display_name">Display name</string>
-    <string name="account_email_immutable">The account email cannot be changed.</string>
     <string name="account_options">Account options</string>
     <string name="account_remove">Remove account</string>
     <string name="account_type_google">Google</string>
@@ -62,7 +60,6 @@
     <string name="account_update_failed">The account could not be updated.</string>
 
     <string name="onboarding_title">Add account</string>
-    <string name="onboarding_subtitle">Choose how to connect</string>
     <string name="onboarding_google_account">Google account</string>
     <string name="onboarding_google_description">Sign in with Android Publisher and Play Developer Reporting access.</string>
     <string name="onboarding_service_account">Service account</string>
@@ -75,7 +72,6 @@
     <string name="google_auth_cancelled">Google authorization was cancelled.</string>
     <string name="google_auth_failed">Google authorization failed. Please try again.</string>
 
-    <string name="applications_subtitle">Your Google Play testing builds</string>
     <string name="applications_search_hint">Search name or package</string>
     <string name="applications_empty_title">No applications</string>
     <string name="applications_empty_message">Add an account or change the current filters.</string>
@@ -151,9 +147,7 @@
     <string name="build_state_failed">Failed</string>
 
     <string name="downloads_title">Downloads</string>
-    <string name="downloads_subtitle">Encrypted on this device</string>
     <string name="downloads_protected_storage">Protected storage</string>
-    <string name="downloads_protected_storage_description">APKs remain private and encrypted</string>
     <string name="downloads_empty_title">No downloads</string>
     <string name="downloads_empty_message">Builds you download will appear here.</string>
     <string name="downloads_downgrade_title">Uninstall current app?</string>
@@ -169,7 +163,7 @@
     <string name="download_downgrade_queued">Downgrade queued.</string>
 
     <string name="history_title">History</string>
-    <string name="history_subtitle">Recent installation attempts</string>
+    <string name="history_entry_summary">%1$s · %2$s · version %3$d</string>
     <string name="history_empty_title">No installation history</string>
     <string name="history_empty_message">Completed, failed, and cancelled attempts appear here.</string>
     <string name="install_result_completed">Completed</string>
@@ -181,32 +175,25 @@
     <string name="install_action_downgrade">Downgrade</string>
 
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Privacy, appearance and updates</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_privacy_lock">Biometric privacy lock</string>
-    <string name="settings_privacy_lock_description">Lock after 10 minutes in the background, with device credential fallback.</string>
+    <string name="settings_privacy_lock_description">Lock after 10 minutes in the background.</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_data_usage">Data usage</string>
     <string name="settings_cellular_metadata">Use mobile data for metadata</string>
-    <string name="settings_cellular_metadata_description">Allow app and release metadata to refresh on mobile data. APK downloads still require one-time confirmation.</string>
+    <string name="settings_cellular_metadata_description">Refresh app and release details on mobile data.</string>
     <string name="settings_notifications">Notifications</string>
     <string name="track_internal">Internal testing</string>
     <string name="track_internal_short">Internal</string>
-    <string name="track_internal_description">Notify for newly discovered internal-testing builds.</string>
     <string name="track_closed">Closed testing</string>
     <string name="track_closed_short">Closed</string>
-    <string name="track_closed_description">Notify for newly discovered closed and custom-track builds.</string>
     <string name="track_open">Open testing</string>
     <string name="track_open_short">Open</string>
-    <string name="track_open_description">Notify for newly discovered open-testing builds.</string>
     <string name="track_production">Production</string>
-    <string name="track_production_description">Notify for newly discovered production builds.</string>
     <string name="settings_local_data">Local data</string>
     <string name="settings_erase_all">Erase all ShipWing data</string>
     <string name="settings_erase_title">Erase all local data?</string>
     <string name="settings_erase_message">Accounts, credentials, metadata, encrypted APKs, settings, and history will be deleted.</string>
-    <string name="settings_app_theme">App theme</string>
-    <string name="settings_app_theme_description">Follow the device theme or always use light or dark appearance.</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
