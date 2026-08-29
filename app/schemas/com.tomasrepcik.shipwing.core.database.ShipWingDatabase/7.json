@@ -1,12 +1,12 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 1,
-    "identityHash": "2665f4e24872382b84e12a684f8068d5",
+    "version": 7,
+    "identityHash": "1518e7b88567fca0714d7a58423d097d",
     "entities": [
       {
         "tableName": "accounts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `label` TEXT NOT NULL, `type` TEXT NOT NULL, `email` TEXT NOT NULL, `credentialEnvelope` TEXT NOT NULL, `isConnected` INTEGER NOT NULL, `lastSyncedAtEpochMillis` INTEGER, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `label` TEXT NOT NULL, `type` TEXT NOT NULL, `email` TEXT NOT NULL, `encryptedCredential` TEXT NOT NULL, `isConnected` INTEGER NOT NULL, `lastRefreshedAtEpochMillis` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -33,8 +33,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "credentialEnvelope",
-            "columnName": "credentialEnvelope",
+            "fieldPath": "encryptedCredential",
+            "columnName": "encryptedCredential",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -45,8 +45,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "lastSyncedAtEpochMillis",
-            "columnName": "lastSyncedAtEpochMillis",
+            "fieldPath": "lastRefreshedAtEpochMillis",
+            "columnName": "lastRefreshedAtEpochMillis",
             "affinity": "INTEGER"
           }
         ],
@@ -58,8 +58,8 @@
         }
       },
       {
-        "tableName": "applications",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `displayName` TEXT NOT NULL, `isFavorite` INTEGER NOT NULL, `installedVersionCode` INTEGER, `latestVersionCode` INTEGER, `lastUpdatedAtEpochMillis` INTEGER, `baselineEstablished` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `packageName`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "tableName": "store_app_packages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `storeAppName` TEXT NOT NULL, `isFavorite` INTEGER NOT NULL, `installedVersionCode` INTEGER, `latestVersionCode` INTEGER, `lastUpdatedAtEpochMillis` INTEGER, `hasNotificationBaseline` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `packageName`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "accountId",
@@ -74,8 +74,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "displayName",
-            "columnName": "displayName",
+            "fieldPath": "storeAppName",
+            "columnName": "storeAppName",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -101,8 +101,8 @@
             "affinity": "INTEGER"
           },
           {
-            "fieldPath": "baselineEstablished",
-            "columnName": "baselineEstablished",
+            "fieldPath": "hasNotificationBaseline",
+            "columnName": "hasNotificationBaseline",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -129,8 +129,8 @@
         ]
       },
       {
-        "tableName": "releases",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `track` TEXT NOT NULL, `trackType` TEXT NOT NULL, `releaseName` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `lifecycleStatus` TEXT NOT NULL, `compatibilityState` TEXT NOT NULL, `compatibilityExplanation` TEXT, `releaseNotes` TEXT NOT NULL, `downloadSizeBytes` INTEGER, `artifactManifest` TEXT, `discoveredAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `packageName`, `track`, `versionCode`), FOREIGN KEY(`accountId`, `packageName`) REFERENCES `applications`(`accountId`, `packageName`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "tableName": "store_app_builds",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `track` TEXT NOT NULL, `trackType` TEXT NOT NULL, `releaseName` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `lifecycleStatus` TEXT NOT NULL, `buildState` TEXT NOT NULL, `stateExplanation` TEXT, `releaseNotes` TEXT NOT NULL, `downloadSizeBytes` INTEGER, `apkDownloadUrlsJson` TEXT, `discoveredAtEpochMillis` INTEGER NOT NULL, `expectedCertificateSha256` TEXT, PRIMARY KEY(`accountId`, `packageName`, `track`, `versionCode`), FOREIGN KEY(`accountId`, `packageName`) REFERENCES `store_app_packages`(`accountId`, `packageName`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "accountId",
@@ -175,14 +175,14 @@
             "notNull": true
           },
           {
-            "fieldPath": "compatibilityState",
-            "columnName": "compatibilityState",
+            "fieldPath": "buildState",
+            "columnName": "buildState",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "compatibilityExplanation",
-            "columnName": "compatibilityExplanation",
+            "fieldPath": "stateExplanation",
+            "columnName": "stateExplanation",
             "affinity": "TEXT"
           },
           {
@@ -197,8 +197,8 @@
             "affinity": "INTEGER"
           },
           {
-            "fieldPath": "artifactManifest",
-            "columnName": "artifactManifest",
+            "fieldPath": "apkDownloadUrlsJson",
+            "columnName": "apkDownloadUrlsJson",
             "affinity": "TEXT"
           },
           {
@@ -206,6 +206,11 @@
             "columnName": "discoveredAtEpochMillis",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "expectedCertificateSha256",
+            "columnName": "expectedCertificateSha256",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -219,7 +224,7 @@
         },
         "foreignKeys": [
           {
-            "table": "applications",
+            "table": "store_app_packages",
             "onDelete": "CASCADE",
             "onUpdate": "NO ACTION",
             "columns": [
@@ -234,12 +239,12 @@
         ]
       },
       {
-        "tableName": "downloads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `applicationName` TEXT NOT NULL, `track` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `state` TEXT NOT NULL, `bytesDownloaded` INTEGER NOT NULL, `totalBytes` INTEGER, `encryptedFileName` TEXT, `expectedDigest` TEXT, `lastUsedAtEpochMillis` INTEGER, `failureMessage` TEXT, PRIMARY KEY(`id`))",
+        "tableName": "downloaded_apk_sets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`downloadId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `storeAppName` TEXT NOT NULL, `track` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `storedBytes` INTEGER NOT NULL, `storedApkFileIdsJson` TEXT NOT NULL, `expectedCertificateSha256` TEXT, `lastUsedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`downloadId`))",
         "fields": [
           {
-            "fieldPath": "id",
-            "columnName": "id",
+            "fieldPath": "downloadId",
+            "columnName": "downloadId",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -256,8 +261,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "applicationName",
-            "columnName": "applicationName",
+            "fieldPath": "storeAppName",
+            "columnName": "storeAppName",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -274,53 +279,39 @@
             "notNull": true
           },
           {
-            "fieldPath": "state",
-            "columnName": "state",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "bytesDownloaded",
-            "columnName": "bytesDownloaded",
+            "fieldPath": "storedBytes",
+            "columnName": "storedBytes",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
-            "fieldPath": "totalBytes",
-            "columnName": "totalBytes",
-            "affinity": "INTEGER"
+            "fieldPath": "storedApkFileIdsJson",
+            "columnName": "storedApkFileIdsJson",
+            "affinity": "TEXT",
+            "notNull": true
           },
           {
-            "fieldPath": "encryptedFileName",
-            "columnName": "encryptedFileName",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "expectedDigest",
-            "columnName": "expectedDigest",
+            "fieldPath": "expectedCertificateSha256",
+            "columnName": "expectedCertificateSha256",
             "affinity": "TEXT"
           },
           {
             "fieldPath": "lastUsedAtEpochMillis",
             "columnName": "lastUsedAtEpochMillis",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "failureMessage",
-            "columnName": "failureMessage",
-            "affinity": "TEXT"
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "id"
+            "downloadId"
           ]
         }
       },
       {
         "tableName": "installation_history",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `applicationName` TEXT NOT NULL, `track` TEXT NOT NULL, `releaseName` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `timestampEpochMillis` INTEGER NOT NULL, `action` TEXT NOT NULL, `result` TEXT NOT NULL, `errorCode` TEXT, `safeDiagnostic` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `storeAppName` TEXT NOT NULL, `track` TEXT NOT NULL, `releaseName` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, `timestampEpochMillis` INTEGER NOT NULL, `action` TEXT NOT NULL, `result` TEXT NOT NULL, `errorCode` TEXT, `errorDiagnosticMessage` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -341,8 +332,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "applicationName",
-            "columnName": "applicationName",
+            "fieldPath": "storeAppName",
+            "columnName": "storeAppName",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -388,8 +379,8 @@
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "safeDiagnostic",
-            "columnName": "safeDiagnostic",
+            "fieldPath": "errorDiagnosticMessage",
+            "columnName": "errorDiagnosticMessage",
             "affinity": "TEXT"
           }
         ],
@@ -401,7 +392,7 @@
         }
       },
       {
-        "tableName": "preferences",
+        "tableName": "shipwing_settings",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
@@ -423,11 +414,50 @@
             "key"
           ]
         }
+      },
+      {
+        "tableName": "published_build_notifications",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `track` TEXT NOT NULL, `versionCode` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `packageName`, `track`, `versionCode`))",
+        "fields": [
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "packageName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "track",
+            "columnName": "track",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionCode",
+            "columnName": "versionCode",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "accountId",
+            "packageName",
+            "track",
+            "versionCode"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2665f4e24872382b84e12a684f8068d5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1518e7b88567fca0714d7a58423d097d')"
     ]
   }
 }
