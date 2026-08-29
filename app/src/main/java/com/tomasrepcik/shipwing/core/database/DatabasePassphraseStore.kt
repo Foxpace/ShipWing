@@ -14,61 +14,78 @@ import java.security.SecureRandom
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
-private val Context.databaseEnvelopeDataStore by preferencesDataStore(name = "shipwing.database.envelope")
+private val Context.databasePassphraseDataStore by preferencesDataStore(
+    name = DATABASE_PASSPHRASE_STORE_NAME,
+)
 
 class DatabasePassphraseStore(
     context: Context,
-    private val encryption: DataEncryption,
+    private val dataEncryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
 ) {
-    private val dataStore = context.applicationContext.databaseEnvelopeDataStore
+    private val localEncryptedPassphraseStore = context.applicationContext.databasePassphraseDataStore
 
     fun getOrCreate(): AppResult<ByteArray> {
-        val envelope = runBlocking(dispatchers.io) { dataStore.data.first()[ENVELOPE_KEY] }
-        if (envelope != null) {
-            return encryption.decrypt(
+        val localEncryptedPassphrase = runBlocking(dispatchers.io) {
+            localEncryptedPassphraseStore.data.first()[ENCRYPTED_PASSPHRASE_KEY]
+        }
+
+        if (localEncryptedPassphrase != null) {
+            return dataEncryption.decrypt(
                 EncryptionKey.DATABASE_PASSPHRASE,
-                envelope,
-                DataEncryption.associatedData(DATABASE_NAME),
+                localEncryptedPassphrase,
+                DataEncryption.encodeAssociatedData(DATABASE_NAME),
             )
         }
-        val passphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
+
+        val keyCreationResult = dataEncryption.createKeyIfMissing(EncryptionKey.DATABASE_PASSPHRASE)
+        if (keyCreationResult is AppResult.Failure) return keyCreationResult
+
+        val newPassphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
+
         return when (
-            val encrypted = encryption.encrypt(
+            val encryptedPassphraseResult = dataEncryption.encrypt(
                 EncryptionKey.DATABASE_PASSPHRASE,
-                passphrase,
-                DataEncryption.associatedData(DATABASE_NAME),
+                newPassphrase,
+                DataEncryption.encodeAssociatedData(DATABASE_NAME),
             )
         ) {
             is AppResult.Success -> {
-                val persisted = runCatching {
+                val localWriteResult = runCatching {
                     runBlocking(dispatchers.io) {
-                        dataStore.edit { values -> values[ENVELOPE_KEY] = encrypted.value }
+                        localEncryptedPassphraseStore.edit { localPassphraseValues ->
+                            localPassphraseValues[ENCRYPTED_PASSPHRASE_KEY] = encryptedPassphraseResult.value
+                        }
                     }
                 }
-                if (persisted.isSuccess) AppResult.Success(passphrase) else {
-                    passphrase.fill(0)
-                    AppResult.Failure(persistenceError(persisted.exceptionOrNull()))
+
+                if (localWriteResult.isSuccess) AppResult.Success(newPassphrase) else {
+                    newPassphrase.fill(0)
+                    AppResult.Failure(mapPersistenceError(localWriteResult.exceptionOrNull()))
                 }
             }
-            is AppResult.Failure -> encrypted
+
+            is AppResult.Failure -> encryptedPassphraseResult
         }
     }
 
     fun clear(): AppResult<Unit> {
-        val removed = runCatching {
+        val localRemovalResult = runCatching {
             runBlocking(dispatchers.io) {
-                dataStore.edit { values -> values.remove(ENVELOPE_KEY) }
+                localEncryptedPassphraseStore.edit { localPassphraseValues ->
+                    localPassphraseValues.remove(ENCRYPTED_PASSPHRASE_KEY)
+                }
             }
         }
-        return if (removed.isFailure) {
-            AppResult.Failure(persistenceError(removed.exceptionOrNull()))
+
+        return if (localRemovalResult.isFailure) {
+            AppResult.Failure(mapPersistenceError(localRemovalResult.exceptionOrNull()))
         } else {
-            encryption.deleteKey(EncryptionKey.DATABASE_PASSPHRASE)
+            dataEncryption.deleteKey(EncryptionKey.DATABASE_PASSPHRASE)
         }
     }
 
-    private fun persistenceError(cause: Throwable?) = AppError(
+    private fun mapPersistenceError(cause: Throwable?) = AppError(
         code = AppErrorCode.STORAGE,
         diagnosticMessage = "Unable to persist encrypted database passphrase",
         cause = cause,
@@ -76,7 +93,10 @@ class DatabasePassphraseStore(
 
     companion object {
         const val DATABASE_NAME = "shipwing.db"
-        private val ENVELOPE_KEY = stringPreferencesKey("passphrase")
+        private val ENCRYPTED_PASSPHRASE_KEY = stringPreferencesKey("passphrase")
         private const val PASSPHRASE_BYTES = 32
     }
 }
+
+// This persisted name must remain stable so existing encrypted databases keep their passphrase.
+private const val DATABASE_PASSPHRASE_STORE_NAME = "shipwing.database.envelope"

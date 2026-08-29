@@ -2,9 +2,6 @@ package com.tomasrepcik.shipwing.core.database
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.migration.Migration
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
@@ -21,20 +18,30 @@ class ShipWingDatabaseFactory(
 
     @Suppress("TooGenericExceptionCaught")
     private fun createDatabase(passphrase: ByteArray): AppResult<ShipWingDatabase> = try {
-        System.loadLibrary(SQLCIPHER_LIBRARY)
-        val factory = SupportOpenHelperFactory(passphrase)
-        AppResult.Success(
-            Room.databaseBuilder(
-                context,
-                ShipWingDatabase::class.java,
-                DatabasePassphraseStore.DATABASE_NAME,
-            ).openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
-                .build(),
-        )
+        AppResult.Success(openDatabase(passphrase))
     } catch (exception: Exception) {
+        createDatabaseFailure(passphrase, exception)
+    }
+
+    private fun openDatabase(passphrase: ByteArray): ShipWingDatabase {
+        System.loadLibrary(SQLCIPHER_LIBRARY)
+
+        val factory = SupportOpenHelperFactory(passphrase)
+
+        return Room.databaseBuilder(
+            context,
+            ShipWingDatabase::class.java,
+            DatabasePassphraseStore.DATABASE_NAME,
+        ).openHelperFactory(factory)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+            .build()
+    }
+
+    private fun createDatabaseFailure(passphrase: ByteArray, exception: Exception): AppResult<ShipWingDatabase> {
         passphrase.fill(0)
-        AppResult.Failure(
+
+        return AppResult.Failure(
             AppError(
                 code = AppErrorCode.STORAGE,
                 diagnosticMessage = "Unable to initialize encrypted Room database",
@@ -45,10 +52,5 @@ class ShipWingDatabaseFactory(
 
     companion object {
         private const val SQLCIPHER_LIBRARY = "sqlcipher"
-        val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(connection: SQLiteConnection) {
-                connection.execSQL("ALTER TABLE releases ADD COLUMN certificateSha256Hash TEXT")
-            }
-        }
     }
 }
