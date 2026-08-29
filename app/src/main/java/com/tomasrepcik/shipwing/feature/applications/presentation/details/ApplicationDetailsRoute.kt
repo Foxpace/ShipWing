@@ -4,18 +4,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tomasrepcik.shipwing.core.model.ReleaseBuild
+import com.tomasrepcik.shipwing.core.model.StoreAppBuild
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun ApplicationDetailsRoute(
     onBack: () -> Unit,
-    onBuildSelected: (ReleaseBuild) -> Unit,
+    onBuildSelected: (StoreAppBuild) -> Unit,
 ) {
     val viewModel: ApplicationDetailsViewModel = koinViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
-        viewModel.onAction(ApplicationDetailsAction.Started)
+        viewModel.onAction(ApplicationDetailsAction.ScreenOpened)
         viewModel.effects.collect { effect ->
             when (effect) {
                 ApplicationDetailsEffect.NavigateBack -> onBack()
@@ -23,5 +23,5 @@ fun ApplicationDetailsRoute(
             }
         }
     }
-    ApplicationDetailsScreen(state, viewModel::onAction)
+    ApplicationDetailsScreen(uiState, viewModel::onAction)
 }

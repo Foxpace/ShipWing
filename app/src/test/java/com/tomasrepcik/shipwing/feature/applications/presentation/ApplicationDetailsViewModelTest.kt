@@ -5,12 +5,12 @@ import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
+import com.tomasrepcik.shipwing.core.common.createUiText
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsAction
 import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsViewModel
-import com.tomasrepcik.shipwing.test.FakeCatalogRepository
+import com.tomasrepcik.shipwing.test.FakeStoreAppRepository
 import com.tomasrepcik.shipwing.test.FakeSettingsRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import com.tomasrepcik.shipwing.test.TestFixtures
@@ -28,26 +28,26 @@ class ApplicationDetailsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val catalog = FakeCatalogRepository()
+    private val storeApps = FakeStoreAppRepository()
     private val settings = FakeSettingsRepository()
     private val sut = ApplicationDetailsViewModel(
-        catalog,
+        storeApps,
         settings,
         SavedStateHandle(
             mapOf(
                 ApplicationDetailsViewModel.ACCOUNT_ID_ARG to TestFixtures.accountId.value,
-                ApplicationDetailsViewModel.PACKAGE_ARG to TestFixtures.identity.packageName,
+                ApplicationDetailsViewModel.PACKAGE_ARG to TestFixtures.storeAppPackageId.packageName,
             ),
         ),
     )
 
     @Test
-    fun `Given cached releases and application when started then the SUT combines all sources`() =
+    fun `Given cached builds and a store app package when started then the SUT combines all sources`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
 
             // WHEN
-            sut.onAction(ApplicationDetailsAction.Started)
+            sut.onAction(ApplicationDetailsAction.ScreenOpened)
             advanceUntilIdle()
 
             // THEN
@@ -66,15 +66,15 @@ class ApplicationDetailsViewModelTest {
             sut.onAction(ApplicationDetailsAction.LookupClicked)
 
             // THEN
-            assertEquals(uiText(R.string.details_numeric_version_required), sut.state.value.lookupMessage)
-            assertTrue(catalog.lookups.isEmpty())
+            assertEquals(createUiText(R.string.details_numeric_version_required), sut.state.value.lookupMessage)
+            assertTrue(storeApps.lookups.isEmpty())
         }
 
     @Test
     fun `Given a missing numeric version when lookup completes then the SUT reports it unavailable`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            catalog.lookupResult = AppResult.Success(null)
+            storeApps.lookupResult = AppResult.Success(null)
             sut.onAction(ApplicationDetailsAction.VersionLookupChanged("99"))
 
             // WHEN
@@ -82,18 +82,19 @@ class ApplicationDetailsViewModelTest {
             advanceUntilIdle()
 
             // THEN
-            assertEquals(listOf(99L), catalog.lookups)
+            assertEquals(listOf(99L), storeApps.lookups)
             assertEquals(
-                uiText(R.string.details_version_unavailable, 99L),
+                createUiText(R.string.details_version_unavailable, 99L),
                 sut.state.value.lookupMessage,
             )
         }
 
     @Test
-    fun `Given notification persistence fails when a track changes then the SUT shows a stable message`() =
+    fun `Given notification persistence fails when a track changes then the SUT keeps the AppError`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            settings.saveNotificationsResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "disk"))
+            val error = AppError(AppErrorCode.STORAGE, "disk")
+            settings.saveStoreAppNotificationsResult = AppResult.Failure(error)
 
             // WHEN
             sut.onAction(
@@ -105,7 +106,7 @@ class ApplicationDetailsViewModelTest {
             advanceUntilIdle()
 
             // THEN
-            assertEquals(NotificationStatus.ENABLED, settings.savedNotifications.single()!!.production)
-            assertEquals(uiText(R.string.details_notification_save_failed), sut.state.value.userMessage)
+            assertEquals(NotificationStatus.ENABLED, settings.savedTrackRules.single()!!.production)
+            assertEquals(error, sut.state.value.error)
         }
 }
