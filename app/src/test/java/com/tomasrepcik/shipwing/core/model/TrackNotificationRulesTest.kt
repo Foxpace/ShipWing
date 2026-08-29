@@ -3,11 +3,11 @@ package com.tomasrepcik.shipwing.core.model
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class NotificationPreferencesTest {
+class TrackNotificationRulesTest {
     @Test
-    fun `Given notification preferences when encoded and decoded then every owned field round trips`() {
+    fun `Given track notification rules when encoded and decoded then every owned field round trips`() {
         // GIVEN
-        val preferences = NotificationPreferences(
+        val trackRules = TrackNotificationRules(
             internal = NotificationStatus.DISABLED,
             closed = NotificationStatus.ENABLED,
             open = NotificationStatus.DISABLED,
@@ -15,10 +15,10 @@ class NotificationPreferencesTest {
         )
 
         // WHEN
-        val decoded = NotificationPreferences.decode(preferences.encode())
+        val decoded = TrackNotificationRules.decode(trackRules.encode())
 
         // THEN
-        assertEquals(preferences, decoded)
+        assertEquals(trackRules, decoded)
     }
 
     @Test
@@ -27,11 +27,11 @@ class NotificationPreferencesTest {
         val persisted = """{"internal":"ENABLED","closed":"DISABLED","open":"ENABLED","production":"DISABLED"}"""
 
         // WHEN
-        val decoded = NotificationPreferences.decode(persisted)
+        val decoded = TrackNotificationRules.decode(persisted)
 
         // THEN
         assertEquals(
-            NotificationPreferences(
+            TrackNotificationRules(
                 internal = NotificationStatus.ENABLED,
                 closed = NotificationStatus.DISABLED,
                 open = NotificationStatus.ENABLED,

@@ -17,25 +17,25 @@ enum class BuildState {
     FAILED,
 }
 
-data class ReleaseBuild(
-    val identity: AppIdentity,
+data class StoreAppBuild(
+    val storeAppPackageId: StoreAppPackageId,
     val accountLabel: String,
-    val applicationName: String,
+    val storeAppName: String,
     val track: String,
     val trackType: TrackType,
     val releaseName: String,
     val versionCode: Long,
     val lifecycleStatus: String,
-    val state: BuildState,
+    val buildState: BuildState,
     val compatibilityExplanation: String?,
     val releaseNotes: String,
     val downloadSizeBytes: Long?,
-    val artifactUrls: List<String>,
+    val apkDownloadUrls: List<String>,
     val discoveredAt: Instant,
     val expectedCertificateSha256: String? = null,
 )
 
-data class ReleaseKey(
+data class StoreAppBuildId(
     val accountId: AccountId,
     val packageName: String,
     val track: String,

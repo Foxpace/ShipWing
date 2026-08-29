@@ -2,14 +2,14 @@ package com.tomasrepcik.shipwing.core.model
 
 import java.time.Instant
 
-data class AppIdentity(
+data class StoreAppPackageId(
     val accountId: AccountId,
     val packageName: String,
 )
 
-data class ApplicationSummary(
-    val identity: AppIdentity,
-    val name: String,
+data class StoreAppPackage(
+    val storeAppPackageId: StoreAppPackageId,
+    val displayName: String,
     val accountLabel: String,
     val isFavorite: Boolean,
     val installedVersionCode: Long?,
