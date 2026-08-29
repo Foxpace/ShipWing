@@ -7,11 +7,38 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.R
 
 class BiometricAuthenticator(
     private val activity: FragmentActivity,
 ) {
-    fun authenticate(
+    fun authenticateToUnlock(
+        onSuccess: () -> Unit,
+        onFailure: (AppError) -> Unit,
+    ) {
+        authenticate(
+            title = activity.getString(R.string.privacy_unlock_title),
+            subtitle = activity.getString(R.string.privacy_unlock_subtitle),
+            onSuccess = onSuccess,
+            onFailure = onFailure,
+        )
+    }
+
+    fun authenticateForPrivacyLockChange(
+        onSuccess: () -> Unit,
+        onFailure: (AppError) -> Unit,
+    ) {
+        authenticate(
+            title = activity.getString(R.string.privacy_settings_authentication_title),
+            subtitle = activity.getString(R.string.privacy_settings_authentication_subtitle),
+            onSuccess = onSuccess,
+            onFailure = onFailure,
+        )
+    }
+
+    private fun authenticate(
+        title: String,
+        subtitle: String,
         onSuccess: () -> Unit,
         onFailure: (AppError) -> Unit,
     ) {
@@ -34,15 +61,17 @@ class BiometricAuthenticator(
                 }
             },
         )
-        prompt.authenticate(promptInfo())
+
+        prompt.authenticate(createPromptInfo(title, subtitle))
     }
 
-    private fun promptInfo(): BiometricPrompt.PromptInfo {
+    private fun createPromptInfo(title: String, subtitle: String): BiometricPrompt.PromptInfo {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
         return BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock ShipWing")
-            .setSubtitle("Use biometrics or your device screen lock")
+            .setTitle(title)
+            .setSubtitle(subtitle)
             .apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     setAllowedAuthenticators(authenticators)

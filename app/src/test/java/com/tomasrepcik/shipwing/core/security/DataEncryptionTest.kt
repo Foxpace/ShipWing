@@ -3,6 +3,7 @@ package com.tomasrepcik.shipwing.core.security
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.test.InMemoryEncryptionKeyProvider
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +25,8 @@ class DataEncryptionTest {
     fun `Given plaintext and associated data when encrypted and decrypted then the plaintext round trips`() {
         // GIVEN
         val plaintext = "secret".encodeToByteArray()
-        val associatedData = DataEncryption.associatedData("account")
+        val associatedData = DataEncryption.encodeAssociatedData("account")
+        sut.createKeyIfMissing(EncryptionKey.ACCOUNT_CREDENTIAL)
 
         // WHEN
         val encrypted = sut.encrypt(EncryptionKey.ACCOUNT_CREDENTIAL, plaintext, associatedData)
@@ -43,11 +45,12 @@ class DataEncryptionTest {
         // GIVEN
         val plaintext = ByteArray(128) { index -> index.toByte() }
         val output = ByteArrayOutputStream()
-        sut.encryptingStream(output, EncryptionKey.ARTIFACT_FILE).use { stream -> stream.write(plaintext) }
+        sut.createKeyIfMissing(EncryptionKey.APK_FILE)
+        sut.createEncryptingStream(output, EncryptionKey.APK_FILE).use { stream -> stream.write(plaintext) }
 
         // WHEN
         val decrypted = sut.decrypt(
-            EncryptionKey.ARTIFACT_FILE,
+            EncryptionKey.APK_FILE,
             Base64.getEncoder().encodeToString(output.toByteArray()),
         )
 
@@ -58,33 +61,72 @@ class DataEncryptionTest {
     @Test
     fun `Given different associated data when a payload is decrypted then authentication fails closed`() {
         // GIVEN
+        sut.createKeyIfMissing(EncryptionKey.DATABASE_PASSPHRASE)
         val encrypted = sut.encrypt(
             EncryptionKey.DATABASE_PASSPHRASE,
             "passphrase".encodeToByteArray(),
-            DataEncryption.associatedData("shipwing.db"),
+            DataEncryption.encodeAssociatedData("shipwing.db"),
         ) as AppResult.Success
 
         // WHEN
-        val result = sut.decrypt(
+        val decryptionResult = sut.decrypt(
             EncryptionKey.DATABASE_PASSPHRASE,
             encrypted.value,
-            DataEncryption.associatedData("another.db"),
+            DataEncryption.encodeAssociatedData("another.db"),
         )
 
         // THEN
-        assertTrue(result is AppResult.Failure)
+        assertTrue(decryptionResult is AppResult.Failure)
+    }
+
+    @Test
+    fun `Given a missing key when plaintext is encrypted then encryption fails without creating a key`() {
+        // GIVEN
+        assertFalse(keys.contains(EncryptionKey.ACCOUNT_CREDENTIAL))
+
+        // WHEN
+        val encryptionResult = sut.encrypt(
+            EncryptionKey.ACCOUNT_CREDENTIAL,
+            "secret".encodeToByteArray(),
+        )
+
+        // THEN
+        assertTrue(encryptionResult is AppResult.Failure)
+        assertFalse(keys.contains(EncryptionKey.ACCOUNT_CREDENTIAL))
+    }
+
+    @Test
+    fun `Given an invalid encrypted header when decrypted then a storage AppError is returned`() {
+        // GIVEN
+        val invalidPayload = ByteArrayOutputStream().apply {
+            DataOutputStream(this).use { header ->
+                header.writeInt(0)
+                header.writeByte(1)
+                header.writeInt(12)
+            }
+        }
+
+        // WHEN
+        val decryptionResult = sut.decrypt(
+            EncryptionKey.APK_FILE,
+            Base64.getEncoder().encodeToString(invalidPayload.toByteArray()),
+        )
+
+        // THEN
+        assertTrue(decryptionResult is AppResult.Failure)
+        assertTrue((decryptionResult as AppResult.Failure).error.diagnosticMessage.contains("header"))
     }
 
     @Test
     fun `Given keys for every encrypted boundary when all keys are deleted then none remain`() {
         // GIVEN
-        EncryptionKey.entries.forEach(keys::getOrCreate)
+        EncryptionKey.entries.forEach(keys::createIfMissing)
 
         // WHEN
-        val result = sut.deleteAllKeys()
+        val keyDeletionResult = sut.deleteAllKeys()
 
         // THEN
-        assertTrue(result is AppResult.Success)
+        assertTrue(keyDeletionResult is AppResult.Success)
         EncryptionKey.entries.forEach { key -> assertFalse(keys.contains(key)) }
     }
 }

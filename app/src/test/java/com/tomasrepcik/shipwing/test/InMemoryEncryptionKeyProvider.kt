@@ -8,8 +8,10 @@ import javax.crypto.SecretKey
 class InMemoryEncryptionKeyProvider : EncryptionKeyProvider {
     private val keys = mutableMapOf<EncryptionKey, SecretKey>()
 
-    override fun getOrCreate(key: EncryptionKey): SecretKey = keys.getOrPut(key) {
-        KeyGenerator.getInstance("AES").apply { init(KEY_BITS) }.generateKey()
+    override fun createIfMissing(key: EncryptionKey) {
+        keys.getOrPut(key) {
+            KeyGenerator.getInstance("AES").apply { init(KEY_BITS) }.generateKey()
+        }
     }
 
     override fun existing(key: EncryptionKey): SecretKey? = keys[key]
