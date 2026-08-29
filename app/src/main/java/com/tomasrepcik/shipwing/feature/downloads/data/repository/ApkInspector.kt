@@ -1,43 +1,51 @@
 package com.tomasrepcik.shipwing.feature.downloads.data.repository
 
 import android.os.Build
-import android.util.Base64
 import com.android.apksig.ApkVerifier
 import com.android.apksig.apk.ApkUtils
 import com.android.apksig.internal.apk.AndroidBinXmlParser
 import com.android.apksig.util.DataSources
+import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.appResultOf
-import com.tomasrepcik.shipwing.core.security.ArtifactFileStore
-import com.tomasrepcik.shipwing.core.security.model.ArtifactKey
+import com.tomasrepcik.shipwing.core.common.runAsAppResult
+import com.tomasrepcik.shipwing.core.security.StoredApkFileStore
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileKey
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
-import java.security.MessageDigest
-import java.util.Locale
 
 internal class ApkInspector(
-    private val store: ArtifactFileStore,
+    private val localApkFiles: StoredApkFileStore,
 ) {
-    fun inspect(key: ArtifactKey): AppResult<VerifiedApk> {
-        val source = store.open(key)
-        if (source is AppResult.Failure) return verificationFailure(ApkVerificationReason.ARTIFACT_AUTHENTICATION)
-        val bytes = (source as AppResult.Success).value.use(::readBounded)
-        if (bytes is AppResult.Failure) return bytes
-        val content = (bytes as AppResult.Success).value
-        val inspected = appResultOf(
-            { throwable -> verificationError(ApkVerificationReason.APK_SIGNATURE, throwable) },
-        ) {
-            inspectBytes(content)
+    fun inspect(localApkFileKey: StoredApkFileKey): AppResult<ApkMetadata> {
+        val localApkFileBytesResult = localApkFiles.read(localApkFileKey, ::readBounded)
+        if (localApkFileBytesResult is AppResult.Failure) {
+            return if (localApkFileBytesResult.error.code == AppErrorCode.STORAGE) {
+                createApkVerificationFailure(
+                    APK_REASON_FILE_AUTHENTICATION,
+                    localApkFileBytesResult.error.cause,
+                )
+            } else {
+                localApkFileBytesResult
+            }
         }
-        content.fill(0)
-        return when (inspected) {
-            is AppResult.Success -> inspected.value
-            is AppResult.Failure -> inspected
+
+        val localApkFileBytes = (localApkFileBytesResult as AppResult.Success).value
+        val inspectionResult = runAsAppResult(
+            { throwable -> createApkVerificationError(APK_REASON_SIGNATURE, throwable) },
+        ) {
+            inspectBytes(localApkFileBytes)
+        }
+
+        localApkFileBytes.fill(0)
+
+        return when (inspectionResult) {
+            is AppResult.Success -> inspectionResult.value
+            is AppResult.Failure -> inspectionResult
         }
     }
 
-    private fun inspectBytes(bytes: ByteArray): AppResult<VerifiedApk> {
+    private fun inspectBytes(bytes: ByteArray): AppResult<ApkMetadata> {
         val source = DataSources.asDataSource(ByteBuffer.wrap(bytes).asReadOnlyBuffer())
         val manifest = ApkUtils.getAndroidManifest(source)
         val signature = ApkVerifier.Builder(source)
@@ -45,24 +53,26 @@ internal class ApkInspector(
             .setMaxCheckedPlatformVersion(Build.VERSION.SDK_INT)
             .build()
             .verify()
-        if (!signature.isVerified) return verificationFailure(ApkVerificationReason.APK_SIGNATURE)
-        val manifestInfo = manifest.parseManifest()
+        if (!signature.isVerified) return createApkVerificationFailure(APK_REASON_SIGNATURE)
+
+        val manifestMetadata = manifest.parseManifest()
+
         return AppResult.Success(
-            VerifiedApk(
+            ApkMetadata(
                 packageName = ApkUtils.getPackageNameFromBinaryAndroidManifest(manifest.duplicate()),
                 versionCode = ApkUtils.getLongVersionCodeFromBinaryAndroidManifest(manifest.duplicate()),
                 minSdk = ApkUtils.getMinSdkVersionFromBinaryAndroidManifest(manifest.duplicate()),
-                splitName = manifestInfo.splitName,
-                requiredSplits = manifestInfo.requiredSplits,
-                isFeatureSplit = manifestInfo.isFeatureSplit,
-                configForSplit = manifestInfo.configForSplit,
-                signerDigests = signature.signerCertificates.map { certificate ->
-                    certificate.encoded.signerDigest()
+                splitName = manifestMetadata.splitName,
+                requiredSplits = manifestMetadata.requiredSplits,
+                isFeatureSplit = manifestMetadata.isFeatureSplit,
+                configForSplit = manifestMetadata.configForSplit,
+                signingCertificateDigests = signature.signerCertificates.map { certificate ->
+                    certificate.encoded.calculateCertificateDigest()
                 }.toSet(),
-                lineageDigests = signature.signingCertificateLineage
+                signingLineageDigests = signature.signingCertificateLineage
                     ?.certificatesInLineage
                     .orEmpty()
-                    .map { certificate -> certificate.encoded.signerDigest() }
+                    .map { certificate -> certificate.encoded.calculateCertificateDigest() }
                     .toSet(),
             ),
         )
@@ -73,73 +83,67 @@ internal class ApkInspector(
         val buffer = ByteArray(BUFFER_SIZE)
         var total = 0L
         var count = input.read(buffer)
+
         while (count >= 0) {
             if (count > 0) {
                 total += count
                 if (total > MAX_APK_BYTES) {
                     buffer.fill(0)
-                    return verificationFailure(ApkVerificationReason.SIZE_LIMIT)
+                    return createApkVerificationFailure(APK_REASON_SIZE_LIMIT)
                 }
                 output.write(buffer, 0, count)
             }
             count = input.read(buffer)
         }
+
         buffer.fill(0)
+
         return AppResult.Success(output.toByteArray())
     }
 
-    private fun ByteBuffer.parseManifest(): ManifestInfo {
+    private fun ByteBuffer.parseManifest(): ApkManifestMetadata {
         val parser = AndroidBinXmlParser(duplicate())
         var splitName: String? = null
         var isFeatureSplit = false
         var configForSplit: String? = null
         val requiredSplits = mutableSetOf<String>()
+
         while (parser.next() != AndroidBinXmlParser.EVENT_END_DOCUMENT) {
             if (parser.eventType != AndroidBinXmlParser.EVENT_START_ELEMENT) continue
             when (parser.name) {
                 MANIFEST_ELEMENT -> {
-                    splitName = parser.stringAttribute(SPLIT_ATTRIBUTE)
-                    isFeatureSplit = parser.booleanAttribute(FEATURE_SPLIT_ATTRIBUTE)
-                    configForSplit = parser.stringAttribute(CONFIG_FOR_SPLIT_ATTRIBUTE)
+                    splitName = parser.readStringAttribute(SPLIT_ATTRIBUTE)
+                    isFeatureSplit = parser.readBooleanAttribute(FEATURE_SPLIT_ATTRIBUTE)
+                    configForSplit = parser.readStringAttribute(CONFIG_FOR_SPLIT_ATTRIBUTE)
                 }
-                USES_SPLIT_ELEMENT -> parser.stringAttribute(NAME_ATTRIBUTE)?.let(requiredSplits::add)
+                USES_SPLIT_ELEMENT -> parser.readStringAttribute(NAME_ATTRIBUTE)?.let(requiredSplits::add)
             }
         }
-        return ManifestInfo(splitName, requiredSplits, isFeatureSplit, configForSplit)
+
+        return ApkManifestMetadata(splitName, requiredSplits, isFeatureSplit, configForSplit)
     }
 
-    private fun AndroidBinXmlParser.stringAttribute(name: String): String? {
+    private fun AndroidBinXmlParser.readStringAttribute(name: String): String? {
         repeat(attributeCount) { index ->
             val matchesName = getAttributeName(index) == name
             val isString = getAttributeValueType(index) == AndroidBinXmlParser.VALUE_TYPE_STRING
             if (matchesName && isString) return getAttributeStringValue(index)
         }
+
         return null
     }
 
-    private fun AndroidBinXmlParser.booleanAttribute(name: String): Boolean {
+    private fun AndroidBinXmlParser.readBooleanAttribute(name: String): Boolean {
         repeat(attributeCount) { index ->
             val matchesName = getAttributeName(index) == name
             val isBoolean = getAttributeValueType(index) == AndroidBinXmlParser.VALUE_TYPE_BOOLEAN
             if (matchesName && isBoolean) return getAttributeBooleanValue(index)
         }
+
         return false
     }
 
-    private fun ByteArray.signerDigest(): SignerDigest {
-        val digest = MessageDigest.getInstance(DIGEST_ALGORITHM).digest(this)
-        return SignerDigest(
-            hex = digest.joinToString("") { byte -> String.format(Locale.ROOT, "%02x", byte) },
-            base64 = Base64.encodeToString(digest, Base64.NO_WRAP),
-            base64Url = Base64.encodeToString(
-                digest,
-                Base64.NO_WRAP or Base64.URL_SAFE,
-            ).trimEnd('='),
-        )
-    }
-
     private companion object {
-        private const val DIGEST_ALGORITHM = "SHA-256"
         private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_APK_BYTES = 512L * 1024 * 1024
         private const val MANIFEST_ELEMENT = "manifest"
