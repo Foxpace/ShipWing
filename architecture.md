@@ -10,12 +10,12 @@ Compose UI -> ViewModel -> use case (when useful) -> repository
                                              local, remote, or platform adapter
 ```
 
-- UI code may depend on presentation models and domain models.
+- UI code may depend on its screen contract and feature-owned models.
 - ViewModels own the response to user actions. They call focused use cases for multi-step intentions and repositories for direct reads and writes, then reduce the result into state or a native UI effect.
-- Domain code must not depend on Compose, Android UI, ViewModels, Retrofit, Room, or concrete data sources.
-- Data implementations may depend on network, database, and Android platform APIs.
+- Feature models, repository contracts, and use cases must not depend on Compose, Android UI, ViewModels, Retrofit, Room, or concrete adapters.
+- Storage, vendor, transfer, delivery, and platform adapters may depend on network, database, and Android APIs.
 - Repositories expose domain models, never DTOs, entities, Retrofit responses, or storage details.
-- Data and domain layers must never depend on presentation.
+- Feature behavior and adapters must never depend on screen UI.
 
 ViewModels may call repositories directly for small operations. Add a use case when work combines repositories, contains reusable business policy, or would otherwise put domain logic in the ViewModel. Do not add pass-through use cases solely to satisfy a diagram.
 
@@ -60,37 +60,43 @@ The ViewModel is the screen's orchestration owner. `onAction` translates a user 
 
 ## Package structure
 
-Use feature-first packages under `com.tomasrepcik.shipwing`:
+Use capability-first packages under `com.tomasrepcik.shipwing`:
 
 ```text
 app/
   navigation/
-core/
-  common/             shared results, errors, and coroutine utilities
-  designsystem/       shared theme and UI components
-  model/              genuinely shared models
-  network/            Retrofit and shared HTTP concerns
-  database/           Room, SQLCipher, and encryption setup
-feature/
-  <feature>/
-    data/
-      local/
-      remote/
-      repository/
-      mapper/
-    domain/
-      model/
-      repository/
-      usecase/
-    presentation/
-      <screen>/
-        <Screen>Contract.kt
-        <Screen>ViewModel.kt
-        <Screen>Route.kt
-        <Screen>Screen.kt
+accounts/
+  onboarding/
+  google/
+  storage/
+storeapps/
+  browse/
+  details/
+  build/
+  googleplay/
+  storage/
+downloads/
+  transfer/
+  verification/
+  installation/
+  storage/
+history/
+  storage/
+notifications/
+  storage/
+settings/
+  storage/
+platform/
+  database/
+  design/
+  network/
+  security/
+testing/              test source sets only
 ```
 
-Only create directories containing code. Keep feature-private models in the feature. Move code to `core` only when it has a real cross-feature consumer.
+The top-level packages name ShipWing capabilities. Keep models, repository contracts, use cases, and a capability's only screen at that capability root. A capability with several screens uses screen names such as `storeapps/browse`, `storeapps/details`, and `storeapps/build`.
+
+Create a child package only for a named user capability, external system, persistence mechanism, or at least three closely related files. Do not create packages named `feature`, `data`, `domain`, `presentation`, `repository`, `usecase`, `model`, or `components`. Cross-feature use does not make a type platform-owned; keep it with the capability whose language and rules it represents. Reserve `platform` for code with no capability owner.
 
 Files and packages follow one reason to change:
 
@@ -103,7 +109,7 @@ Files and packages follow one reason to change:
 
 ## Unified result and error contract
 
-All expected outcomes crossing data, repository, use-case, or ViewModel boundaries use the shared `AppResult<T>` from `core/common`:
+All expected outcomes crossing adapter, repository, use-case, or ViewModel seams use the shared `AppResult<T>` from `platform`:
 
 ```kotlin
 sealed class AppResult<out T> {
@@ -207,7 +213,7 @@ fun onAction(action: ExampleAction) { /* handle all actions */ }
 UiState -> Compose renders -> user/system Action -> ViewModel
     ^                                             |
     |                                             v
-repository Flow/result <- data/domain work <- state update
+repository Flow/result <- feature work <- state update
 ```
 
 Compose renders state and sends actions. ViewModels coordinate work and reduce results into new state. Repositories own data access and emit domain values back toward the ViewModel.
@@ -227,13 +233,13 @@ Keep screen functions readable without hiding meaning behind generic `Content` f
 
 - Render failures with the shared `ErrorScreen`, passing `AppError` as its only error model. The screen maps the error code to safe user-facing text. Keep successful no-content states in `EmptyState`.
 - Give loading, empty, error, and populated states their own named Composables when their layouts or behavior differ.
-- Extract reusable or independently meaningful UI elements such as cards, filters, and form sections into a feature-local `components` package.
+- Keep reusable or independently meaningful UI elements such as cards, filters, and form sections in the owning screen package.
 - Keep tiny single-use layout fragments near the screen. Do not create a Composable solely to reduce line count.
 - Remove parameters that a Composable does not use. Split route wiring, screen layout, and feature components before suppressing complexity or parameter-count rules.
 
 ## Repositories
 
-Repository contracts live in `domain/repository`; implementations live in `data/repository`. A repository contract is an interface only when it passes the seam policy. A feature-private repository with one in-process implementation may be a concrete class.
+Repository contracts live at the owning capability root. Put an implementation there unless it belongs to a named adapter package such as `storage`, `google`, `googleplay`, `transfer`, or `delivery`. A repository contract is an interface only when it passes the seam policy. A feature-private repository with one in-process implementation may be a concrete class.
 
 ```kotlin
 interface ShipmentRepository {
@@ -258,7 +264,7 @@ interface ShipmentRepository {
 
 Retrofit is required for all Google API communication.
 
-- Define Retrofit services and DTOs in `data/remote`.
+- Define Retrofit services and DTOs in the owning external-system package, such as `accounts/google` or `storeapps/googleplay`. APK transfer code belongs in `downloads/transfer`.
 - Use `suspend` service functions and map transport/HTTP/parsing failures in remote data sources or repositories.
 - Keep account authorization in an injected authentication component or interceptor; never hard-code credentials or use global mutable tokens.
 - Attach access tokens at the HTTP client or interceptor seam. Individual remote data-source methods must not repeat token lookup and `Bearer` header construction.
@@ -272,7 +278,7 @@ Retrofit is required for all Google API communication.
 
 Room backed by SQLCipher is the required local database for accounts, app/release metadata, favorites, settings, notification state, downloads, and installation history.
 
-- Define Room entities and DAOs in `data/local`; never expose entities outside data.
+- Define Room entities and DAOs in the owning capability's `storage` package; never expose entities outside its storage adapter.
 - Initialize one application-scoped `RoomDatabase` at the composition root.
 - Use DAO `suspend` functions, observable `Flow` queries, and `@Transaction` for atomic changes.
 - Keep database work off the main thread and never enable main-thread queries.
@@ -305,14 +311,14 @@ Android Keystore stores cryptographic keys, not arbitrary passwords or credentia
 - `DataEncryption` is the single implementation of AES-256-GCM encryption and decryption for database passphrases, account credentials, and stored APK files.
 - Encryption requires an existing purpose-scoped key. The owning store may create that key only before its first encrypted value or file exists.
 - All encrypted values and streams use the same versioned payload header, fresh random nonce, authenticated-data handling, and failure mapping.
-- DataStore, Room repositories/DAOs, and file stores own only persistence and serialization. They delegate cryptography and key lifecycle to the shared core boundary.
+- DataStore, Room repositories/DAOs, and file stores own only persistence and serialization. They delegate cryptography and key lifecycle to `platform/security`.
 - Missing or invalidated keys fail closed with `AppErrorCode.STORAGE`; never silently recreate a key over existing encrypted data.
 
 ### Representation and serialization
 
 - A model that is persisted or transported as JSON owns its schema and encode/decode behavior in the same file. Do not create a wrapper model solely to serialize one field of an existing DTO or entity.
 - Use `kotlinx.serialization`; annotate application-owned JSON models with `@Serializable`. Do not hand-build or parse `JSONObject` payloads in repositories.
-- Keep vendor DTO serialization in the remote data package and stored-record serialization in the local data package. Domain models must not depend on Retrofit, Room, or Android APIs.
+- Keep vendor DTO serialization in the owning external-system package and stored-record serialization in the owning `storage` package. Feature models must not depend on Retrofit, Room, or Android APIs.
 - Use `copy` for straightforward immutable data-class updates. Add a named transformation only when it enforces a rule or derives more than a field replacement.
 
 ### Stored APK files
@@ -352,7 +358,7 @@ Account removal deletes its records and files. Erase-all closes/deletes Room, en
 - Constructor-inject ViewModels, repositories, data sources, use cases, dispatchers, HTTP authentication, and the shared encryption boundary.
 - Apply the seam policy instead of introducing an interface for every injected class. Wire interfaces and concrete collaborators at the application composition root.
 - Do not use service locators or static singleton access.
-- Keep DTOs in `data/remote`, entities in `data/local`, domain models in `domain/model`, and display-specific models in presentation.
+- Keep DTOs in external-system packages, entities in capability `storage` packages, feature models at their capability root, and display-specific models with their screen.
 
 ## Loading, errors, and concurrency
 

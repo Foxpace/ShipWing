@@ -3,8 +3,8 @@ package com.tomasrepcik.shipwing.app
 import android.app.Application
 import com.tomasrepcik.shipwing.app.di.DatabaseInitialization
 import com.tomasrepcik.shipwing.app.di.shipWingModule
-import com.tomasrepcik.shipwing.core.work.WorkScheduler
-import com.tomasrepcik.shipwing.feature.applications.domain.usecase.RefreshStoreAppsUseCase
+import com.tomasrepcik.shipwing.platform.WorkScheduler
+import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch

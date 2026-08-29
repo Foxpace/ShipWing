@@ -1,8 +1,8 @@
 package com.tomasrepcik.shipwing.app.navigation
 
 import android.content.Intent
-import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
 
 fun Intent.parseNotificationTarget(): BuildNavigationTarget? {
     val accountId = getStringExtra(BuildNavigationTarget.ACCOUNT_ID_EXTRA)

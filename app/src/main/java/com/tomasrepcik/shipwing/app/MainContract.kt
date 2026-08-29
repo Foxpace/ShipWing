@@ -1,7 +1,7 @@
 package com.tomasrepcik.shipwing.app
 
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.model.ThemeMode
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.settings.ThemeMode
 
 data class MainUiState(
     val isReady: Boolean = false,

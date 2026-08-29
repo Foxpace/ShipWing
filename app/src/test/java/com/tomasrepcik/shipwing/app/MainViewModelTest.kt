@@ -1,14 +1,14 @@
 package com.tomasrepcik.shipwing.app
 
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
-import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.model.ShipWingSettings
-import com.tomasrepcik.shipwing.core.model.ThemeMode
-import com.tomasrepcik.shipwing.feature.settings.domain.usecase.PRIVACY_LOCK_TIMEOUT_MILLIS
-import com.tomasrepcik.shipwing.feature.settings.domain.usecase.PrivacySession
-import com.tomasrepcik.shipwing.test.FakeSettingsRepository
-import com.tomasrepcik.shipwing.test.MainDispatcherRule
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
+import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.settings.ShipWingSettings
+import com.tomasrepcik.shipwing.settings.ThemeMode
+import com.tomasrepcik.shipwing.settings.PRIVACY_LOCK_TIMEOUT_MILLIS
+import com.tomasrepcik.shipwing.settings.PrivacySession
+import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
+import com.tomasrepcik.shipwing.testing.MainDispatcherRule
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset

@@ -5,11 +5,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
-import com.tomasrepcik.shipwing.core.designsystem.ErrorScreen
-import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
-import com.tomasrepcik.shipwing.debug.ComposeTestActivity
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
+import com.tomasrepcik.shipwing.platform.design.ErrorScreen
+import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
+import com.tomasrepcik.shipwing.app.ComposeTestActivity
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

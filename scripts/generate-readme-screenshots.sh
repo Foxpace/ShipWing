@@ -7,7 +7,7 @@ android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 adb_command="$android_sdk/platform-tools/adb"
 emulator_command="$android_sdk/emulator/emulator"
 avd_name="${SHIPWING_AVD:-Medium_Phone_API_36}"
-test_class="com.tomasrepcik.shipwing.feature.ReadmeScreenshotTest"
+test_class="com.tomasrepcik.shipwing.testing.ReadmeScreenshotTest"
 output_directory="$repository_root/artwork/screenshots"
 started_emulator=false
 

@@ -2,8 +2,8 @@ package com.tomasrepcik.shipwing.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tomasrepcik.shipwing.feature.settings.domain.usecase.PrivacySession
-import com.tomasrepcik.shipwing.feature.settings.domain.usecase.PrivacySessionState
+import com.tomasrepcik.shipwing.settings.PrivacySession
+import com.tomasrepcik.shipwing.settings.PrivacySessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

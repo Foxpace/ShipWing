@@ -18,8 +18,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
-import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
+import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
+import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
 
 @Composable
 fun PrivacyLockScreen(

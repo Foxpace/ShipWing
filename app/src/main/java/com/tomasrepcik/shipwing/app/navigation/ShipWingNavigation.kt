@@ -38,17 +38,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
-import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
-import com.tomasrepcik.shipwing.core.model.StoreAppBuild
-import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsRoute
-import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingRoute
-import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsRoute
-import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDetailsRoute
-import com.tomasrepcik.shipwing.feature.applications.presentation.details.ApplicationDetailsRoute
-import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsRoute
-import com.tomasrepcik.shipwing.feature.history.presentation.history.HistoryRoute
-import com.tomasrepcik.shipwing.feature.settings.presentation.settings.SettingsRoute
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.accounts.AccountsRoute
+import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingRoute
+import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsRoute
+import com.tomasrepcik.shipwing.storeapps.build.BuildDetailsRoute
+import com.tomasrepcik.shipwing.storeapps.details.ApplicationDetailsRoute
+import com.tomasrepcik.shipwing.downloads.DownloadsRoute
+import com.tomasrepcik.shipwing.history.HistoryRoute
+import com.tomasrepcik.shipwing.settings.SettingsRoute
 
 @Composable
 fun ShipWingNavigation(
