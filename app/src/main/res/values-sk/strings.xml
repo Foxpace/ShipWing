@@ -16,6 +16,7 @@
     <string name="action_install">Inštalovať</string>
     <string name="action_look_up">Vyhľadať</string>
     <string name="action_refresh_applications">Obnoviť aplikácie</string>
+    <string name="action_retry">Skúsiť znova</string>
     <string name="action_remove">Odstrániť</string>
     <string name="action_save">Uložiť</string>
     <string name="action_saving">Ukladá sa…</string>
@@ -29,9 +30,12 @@
     <string name="nav_settings">Nastavenia</string>
 
     <string name="secure_storage_unavailable">Zabezpečené úložisko nie je dostupné</string>
-    <string name="secure_storage_failure">ShipWing zablokoval prístup, aby ochránil lokálne prihlasovacie údaje a dáta. Chyba: %1$s</string>
     <string name="privacy_locked">ShipWing je uzamknutý</string>
-    <string name="privacy_sync_continues">Synchronizácia metadát pokračuje na pozadí.</string>
+    <string name="privacy_refresh_continues">Synchronizácia metadát pokračuje na pozadí.</string>
+    <string name="privacy_unlock_title">Odomknúť ShipWing</string>
+    <string name="privacy_unlock_subtitle">Použite biometriu alebo zámok obrazovky zariadenia</string>
+    <string name="privacy_settings_authentication_title">Overiť zmenu nastavenia súkromia</string>
+    <string name="privacy_settings_authentication_subtitle">Pokračujte pomocou biometrie alebo zámku obrazovky zariadenia</string>
 
     <string name="error_network">Sieť nie je dostupná. Dáta v cache sú stále k dispozícii.</string>
     <string name="error_timeout">Časový limit požiadavky vypršal. Skúste to znova.</string>
@@ -49,7 +53,6 @@
     <string name="account_remove_title">Odstrániť %1$s?</string>
     <string name="account_remove_google_message">ShipWing zruší autorizáciu Google a potom odstráni prihlasovacie údaje, metadáta, obľúbené položky, stiahnuté súbory, nastavenia a históriu tohto účtu.</string>
     <string name="account_remove_service_message">ShipWing odstráni lokálne prihlasovacie údaje, metadáta, obľúbené položky, stiahnuté súbory, nastavenia a históriu tohto účtu. Kľúč zostane aktívny v Google Cloud.</string>
-    <string name="account_display_name">Zobrazovaný názov</string>
     <string name="account_options">Možnosti účtu</string>
     <string name="account_remove">Odstrániť účet</string>
     <string name="account_type_google">Google</string>
@@ -65,12 +68,6 @@
     <string name="onboarding_service_account">Servisný účet</string>
     <string name="onboarding_service_description">Importujte kľúč JSON. ShipWing ho pred uložením zašifruje.</string>
     <string name="onboarding_credential_json">Prihlasovacie údaje JSON</string>
-    <string name="google_auth_missing_token">Google nevrátil prístupový token. Skúste to znova.</string>
-    <string name="google_auth_configuration">Autorizácia Google nie je pre tento build aplikácie nastavená. Zaregistrujte názov balíka a SHA-1 v Google Cloud.</string>
-    <string name="google_auth_internal_error">Autorizácia Google je dočasne nedostupná. Skúste to znova.</string>
-    <string name="google_auth_network_error">Autorizácia Google potrebuje sieťové pripojenie. Skúste to znova.</string>
-    <string name="google_auth_cancelled">Autorizácia Google bola zrušená.</string>
-    <string name="google_auth_failed">Autorizácia Google zlyhala. Skúste to znova.</string>
 
     <string name="applications_search_hint">Hľadať názov alebo balík</string>
     <string name="applications_empty_title">Žiadne aplikácie</string>
@@ -119,7 +116,6 @@
     <string name="details_notification_override_description">Použiť pravidlá trackov len pre túto aplikáciu.</string>
     <string name="details_track_version">%1$s · verzia %2$d</string>
     <string name="details_lifecycle_state">%1$s · %2$s</string>
-    <string name="details_notification_save_failed">Vlastné upozornenia sa nepodarilo uložiť.</string>
     <string name="details_numeric_version_required">Zadajte číselný kód verzie.</string>
     <string name="details_version_unavailable">Verzia %1$d nie je dostupná v Google Play ani v lokálnej cache.</string>
     <string name="details_version_available">Verzia %1$d je dostupná nižšie.</string>
@@ -147,7 +143,6 @@
     <string name="build_state_failed">Zlyhal</string>
 
     <string name="downloads_title">Stiahnuté</string>
-    <string name="downloads_protected_storage">Chránené úložisko</string>
     <string name="downloads_empty_title">Žiadne stiahnuté buildy</string>
     <string name="downloads_empty_message">Stiahnuté buildy sa zobrazia tu.</string>
     <string name="downloads_downgrade_title">Odinštalovať aktuálnu aplikáciu?</string>
@@ -177,11 +172,10 @@
     <string name="settings_title">Nastavenia</string>
     <string name="settings_privacy">Súkromie</string>
     <string name="settings_privacy_lock">Biometrický zámok súkromia</string>
-    <string name="settings_privacy_lock_description">Uzamknúť po 10 minútach na pozadí.</string>
     <string name="settings_appearance">Vzhľad</string>
     <string name="settings_data_usage">Využitie dát</string>
     <string name="settings_cellular_metadata">Použiť mobilné dáta pre metadáta</string>
-    <string name="settings_cellular_metadata_description">Obnovovať údaje aplikácií a vydaní cez mobilné dáta.</string>
+    <string name="settings_cellular_metadata_description">Obnovovať metadáta cez mobilné dáta. Sťahovanie APK vyžaduje potvrdenie.</string>
     <string name="settings_notifications">Upozornenia</string>
     <string name="track_internal">Interné testovanie</string>
     <string name="track_internal_short">Interné</string>
