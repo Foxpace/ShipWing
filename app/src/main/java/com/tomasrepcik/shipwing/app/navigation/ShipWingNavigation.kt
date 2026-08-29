@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Download
@@ -36,9 +38,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.model.AppIdentity
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
 import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
-import com.tomasrepcik.shipwing.core.model.ReleaseBuild
+import com.tomasrepcik.shipwing.core.model.StoreAppBuild
 import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsRoute
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingRoute
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsRoute
@@ -79,8 +81,9 @@ fun ShipWingNavigation(
             composable(APPLICATIONS) {
                 ApplicationsRoute(
                     snackbarHostState,
-                    onApplicationSelected = { identity -> navController.navigate(identity.detailsRoute()) },
-                    onAddAccount = { navController.navigate(ONBOARDING) },
+                    onApplicationSelected = { storeAppPackageId ->
+                        navController.navigate(storeAppPackageId.buildDetailsRoute())
+                    },
                 )
             }
             composable(DOWNLOADS) { DownloadsRoute(snackbarHostState) }
@@ -88,9 +91,14 @@ fun ShipWingNavigation(
             composable(ACCOUNTS) {
                 AccountsRoute(snackbarHostState) { navController.navigate(ONBOARDING) }
             }
-            composable(SETTINGS) { SettingsRoute(snackbarHostState, onRestart) }
+            composable(SETTINGS) {
+                SettingsRoute(
+                    snackbarHostState = snackbarHostState,
+                    onRestart = onRestart,
+                )
+            }
             composable(ONBOARDING) {
-                OnboardingRoute(snackbarHostState) { navController.popBackStack() }
+                OnboardingRoute { navController.popBackStack() }
             }
             composable(DETAILS_ROUTE) {
                 ApplicationDetailsRoute(
@@ -100,7 +108,6 @@ fun ShipWingNavigation(
             }
             composable(BUILD_ROUTE) {
                 BuildDetailsRoute(
-                    snackbarHostState,
                     onBack = { navController.popBackStack() },
                     onDownloads = { navController.navigate(DOWNLOADS) },
                 )
@@ -111,10 +118,11 @@ fun ShipWingNavigation(
 
 @Composable
 private fun MainNavigationBar(navController: NavHostController, currentRoute: String?) {
+    val navigationBarShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     NavigationBar(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            .shadow(2.dp, MaterialTheme.shapes.extraLarge)
-            .clip(MaterialTheme.shapes.extraLarge),
+        modifier = Modifier.fillMaxWidth()
+            .shadow(2.dp, navigationBarShape)
+            .clip(navigationBarShape),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
@@ -143,10 +151,11 @@ private fun MainNavigationBar(navController: NavHostController, currentRoute: St
     }
 }
 
-private fun AppIdentity.detailsRoute(): String = "details/${Uri.encode(accountId.value)}/${Uri.encode(packageName)}"
+private fun StoreAppPackageId.buildDetailsRoute(): String =
+    "details/${Uri.encode(accountId.value)}/${Uri.encode(packageName)}"
 
-private fun ReleaseBuild.buildRoute(): String =
-    "build/${Uri.encode(identity.accountId.value)}/${Uri.encode(identity.packageName)}/$versionCode"
+private fun StoreAppBuild.buildRoute(): String =
+    "build/${Uri.encode(storeAppPackageId.accountId.value)}/${Uri.encode(storeAppPackageId.packageName)}/$versionCode"
 
 private fun BuildNavigationTarget.buildRoute(): String =
     "build/${Uri.encode(accountId.value)}/${Uri.encode(packageName)}/$versionCode"

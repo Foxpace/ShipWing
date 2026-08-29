@@ -4,7 +4,7 @@ import android.content.Intent
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.model.BuildNavigationTarget
 
-fun Intent.notificationTarget(): BuildNavigationTarget? {
+fun Intent.parseNotificationTarget(): BuildNavigationTarget? {
     val accountId = getStringExtra(BuildNavigationTarget.ACCOUNT_ID_EXTRA)
     val packageName = getStringExtra(BuildNavigationTarget.PACKAGE_NAME_EXTRA)
     val versionCode = getLongExtra(BuildNavigationTarget.VERSION_CODE_EXTRA, -1L)

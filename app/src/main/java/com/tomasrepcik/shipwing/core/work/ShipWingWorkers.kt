@@ -9,33 +9,37 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.Constraints
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.feature.applications.domain.usecase.SyncCatalogUseCase
+import com.tomasrepcik.shipwing.feature.applications.domain.usecase.RefreshStoreAppsUseCase
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepository
 import com.tomasrepcik.shipwing.feature.history.domain.repository.HistoryRepository
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
-class MetadataSyncWorker(
+class MetadataRefreshWorker(
     context: Context,
     parameters: WorkerParameters,
-    private val syncCatalog: SyncCatalogUseCase,
+    private val refreshStoreAppsUseCase: RefreshStoreAppsUseCase,
 ) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result = when (val result = syncCatalog()) {
-        is AppResult.Success -> if (result.value.failedAccountLabels.isEmpty()) Result.success() else Result.retry()
-        is AppResult.Failure -> if (result.error.isRetryable) Result.retry() else Result.success()
+    override suspend fun doWork(): Result {
+        refreshStoreAppsUseCase()
+        return Result.success()
     }
 }
 
 class LocalCleanupWorker(
     context: Context,
     parameters: WorkerParameters,
-    private val downloads: DownloadRepository,
-    private val history: HistoryRepository,
+    private val downloadRepository: DownloadRepository,
+    private val historyRepository: HistoryRepository,
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val downloadResult = downloads.cleanupExpired()
-        val historyResult = history.cleanup()
-        return if (downloadResult is AppResult.Success && historyResult is AppResult.Success) {
+        val expiredDownloadCleanupResult = downloadRepository.cleanupExpired()
+        val historyCleanupResult = historyRepository.cleanup()
+
+        return if (
+            expiredDownloadCleanupResult is AppResult.Success &&
+            historyCleanupResult is AppResult.Success
+        ) {
             Result.success()
         } else {
             Result.retry()
@@ -45,26 +49,36 @@ class LocalCleanupWorker(
 
 object WorkScheduler {
     fun schedule(context: Context) {
-        val connected = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val sync = PeriodicWorkRequestBuilder<MetadataSyncWorker>(SYNC_HOURS, TimeUnit.HOURS)
-            .setConstraints(connected)
-            .setInitialDelay(Duration.ofHours(SYNC_HOURS))
+        val connectedNetworkConstraint = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        val cleanup = PeriodicWorkRequestBuilder<LocalCleanupWorker>(CLEANUP_HOURS, TimeUnit.HOURS).build()
+
+        val metadataRefreshWorkRequest =
+            PeriodicWorkRequestBuilder<MetadataRefreshWorker>(REFRESH_HOURS, TimeUnit.HOURS)
+            .setConstraints(connectedNetworkConstraint)
+            .setInitialDelay(Duration.ofHours(REFRESH_HOURS))
+            .build()
+
+        val localCleanupWorkRequest = PeriodicWorkRequestBuilder<LocalCleanupWorker>(
+            CLEANUP_HOURS,
+            TimeUnit.HOURS,
+        ).build()
+
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            SYNC_WORK,
+            REFRESH_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
-            sync,
+            metadataRefreshWorkRequest,
         )
+
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             CLEANUP_WORK,
             ExistingPeriodicWorkPolicy.UPDATE,
-            cleanup,
+            localCleanupWorkRequest,
         )
     }
 
-    private const val SYNC_HOURS = 6L
+    private const val REFRESH_HOURS = 6L
     private const val CLEANUP_HOURS = 24L
-    private const val SYNC_WORK = "shipwing.metadata.sync"
+    private const val REFRESH_WORK = "shipwing.metadata.refresh"
     private const val CLEANUP_WORK = "shipwing.local.cleanup"
 }

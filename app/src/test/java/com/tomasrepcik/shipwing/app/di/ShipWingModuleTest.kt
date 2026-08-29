@@ -11,13 +11,15 @@ import org.koin.test.verify.verify
 @OptIn(KoinExperimentalAPI::class)
 class ShipWingModuleTest {
     @Test
-    fun `Given the application module when Koin verifies it then every dependency is defined`() {
+    fun `Given the app module when Koin verifies it then every dependency is defined`() {
         // GIVEN
         val platformTypes = listOf(
             Context::class,
             SavedStateHandle::class,
             WorkerParameters::class,
             AppResult::class,
+            Function2::class,
+            Function3::class,
         )
 
         // WHEN
