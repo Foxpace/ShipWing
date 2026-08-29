@@ -4,7 +4,7 @@
 
 ShipWing is a local-only, open-source Android application for QA teams and other employees. It connects to Google Play accounts, discovers accessible applications and testing releases, and installs a selected build on the current device.
 
-ShipWing is read-only toward Google Play Console. It never uploads artifacts, changes tracks, manages testers, or publishes releases.
+ShipWing is read-only toward Google Play Console. It never uploads APKs, changes tracks, manages testers, or publishes releases.
 
 ## Target users
 
@@ -16,10 +16,11 @@ ShipWing is read-only toward Google Play Console. It never uploads artifacts, ch
 
 - Android 10 (API 29) and newer
 - Phones and tablets
-- English and Slovak UI, selected from the device or per-app language preference, with English as the fallback
+- English and Slovak UI, selected from the device or per-app language setting, with English as the fallback
 - No ShipWing-operated backend
-- All credentials, metadata, preferences, downloads, and history remain on the device
+- All credentials, metadata, settings, downloads, and history remain on the device
 - Keep the system splash screen visible until secure local storage and startup settings are ready; do not show an intermediate in-app loading screen.
+- ShipWing does not preserve local data across database schema changes during active development. An update may clear accounts, credentials, metadata, downloads, settings, and history; the user then reconnects and downloads builds again.
 
 ## Core user journey
 
@@ -36,7 +37,7 @@ ShipWing supports multiple independent account profiles.
 
 An account identity is unique by account type and email address. Authorizing or
 importing the same account again reconnects and updates the existing profile
-without creating a duplicate, while preserving its label and local data.
+without creating a duplicate, while preserving its local data.
 
 ### Google account
 
@@ -65,17 +66,17 @@ https://www.googleapis.com/auth/playdeveloperreporting
 - Encrypt stored credentials and tokens with a Keystore-backed key before database persistence.
 - Never log credentials or include them in diagnostics.
 - Support an optional global biometric privacy lock with device PIN/password fallback.
+- Require successful biometric or device-credential verification before enabling or disabling the privacy lock.
 - Lock after ShipWing has remained in the background for 10 minutes.
 - Hide sensitive UI from the recent-apps preview while locked.
-- The privacy lock must not prevent background metadata synchronization.
+- The privacy lock must not prevent background metadata refresh.
 
 ### Account lifecycle
 
 Users can:
 
-- edit an account label;
 - view, but not edit, the account email address;
-- remove an account and all of its credentials, metadata, favorites, downloads, preferences, and history;
+- remove an account and all of its credentials, metadata, favorites, downloads, settings, and history;
 - erase all ShipWing data from Settings.
 
 Removing a Google account first revokes ShipWing's Google authorization. Removing a service account deletes its local
@@ -146,12 +147,12 @@ Incompatible and unavailable builds remain visible with an explanation whenever 
 - missing required APK split;
 - unsupported dynamic feature or asset delivery;
 - signing certificate mismatch;
-- artifact no longer available from Google.
+- APK file no longer available from Google.
 
 ## Downloads
 
 - Download only after an explicit user action.
-- Never pre-download artifacts during background synchronization.
+- Never pre-download APK files during background refresh.
 - Allow up to three concurrent downloads.
 - Keep APKs encrypted in app-private storage; do not provide export or sharing.
 - Retain a download for 14 days after its most recent successful use.
@@ -161,8 +162,8 @@ Incompatible and unavailable builds remain visible with an explanation whenever 
 
 ### Network policy
 
-- Metadata synchronization may use Wi-Fi or mobile data.
-- Settings provides a switch to allow or block metadata synchronization on mobile data; it is enabled by default.
+- Metadata refresh may use Wi-Fi or mobile data.
+- Settings provides a switch to allow or block metadata refresh on mobile data; it is enabled by default.
 - APK downloads are Wi-Fi-first.
 - On mobile data, show the known download size and require `Download once` or `Cancel` confirmation.
 - A one-time cellular approval applies only to the selected download.
@@ -215,14 +216,14 @@ After confirmation:
 
 Cancellation or failed uninstall must stop the flow. ShipWing must not attempt to downgrade or uninstall its own package because it could not complete the operation after removal.
 
-## Synchronization
+## Metadata refresh
 
-- Synchronize metadata on app launch.
+- Refresh metadata on app launch.
 - Support pull-to-refresh.
-- Schedule inexact background synchronization every six hours using WorkManager.
+- Schedule inexact background refresh every six hours using WorkManager.
 - Background work updates metadata only.
 - Preserve cached data when offline and show its last refresh time.
-- Establish a baseline on first synchronization without producing new-build notifications.
+- Establish a baseline on first refresh without producing new-build notifications.
 
 ## Appearance
 
@@ -231,6 +232,7 @@ Cancellation or failed uninstall must stop the flow. ShipWing must not attempt t
 
 ## Notifications
 
+- Request Android notification permission only when the user explicitly enables a notification rule; account setup must not request it.
 - Notify only for version codes first discovered after the initial baseline.
 - Let the user select which tracks produce notifications.
 - Initially enable notifications for testing tracks and disable production notifications.
@@ -262,9 +264,9 @@ History is local, contains no analytics, and is removed with its account or by a
 2. **Applications** — combined searchable list, favorites, filters, sorting, and grouping.
 3. **Application details** — installed version, tracks, releases, and manual version lookup.
 4. **Build details** — release notes, compatibility, download state, and install action.
-5. **Downloads** — active queue, retained files, expiry, storage usage, and deletion.
+5. **Downloads** — active queue, downloaded APK files, expiry, storage usage, and deletion.
 6. **History** — recent installation attempts and safe diagnostics.
-7. **Accounts** — labels, connection state, refresh, disconnect, and removal.
+7. **Accounts** — email address, provider, account icon, refresh, disconnect, and removal.
 8. **Settings** — biometric lock, notification rules, data usage, storage, and erase all data.
 
 ## Diagnostics
@@ -283,7 +285,7 @@ History is local, contains no analytics, and is removed with its account or by a
 - Preserving target-app data during downgrade
 - Dynamic-feature modules and Play Asset Delivery
 - APK export or sharing
-- Cross-device synchronization
+- Cross-device refresh
 - ShipWing accounts, cloud storage, analytics, or backend services
 
 ## Acceptance criteria
