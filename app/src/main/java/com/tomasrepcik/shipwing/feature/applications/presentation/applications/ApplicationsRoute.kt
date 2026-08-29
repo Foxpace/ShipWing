@@ -7,29 +7,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tomasrepcik.shipwing.core.common.resolve
-import com.tomasrepcik.shipwing.core.model.AppIdentity
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun ApplicationsRoute(
     snackbarHostState: SnackbarHostState,
-    onApplicationSelected: (AppIdentity) -> Unit,
-    onAddAccount: () -> Unit,
+    onApplicationSelected: (StoreAppPackageId) -> Unit,
 ) {
     val resources = LocalResources.current
     val viewModel: ApplicationsViewModel = koinViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
-        viewModel.onAction(ApplicationsAction.Started)
+        viewModel.onAction(ApplicationsAction.ScreenOpened)
         viewModel.effects.collect { effect ->
             when (effect) {
-                is ApplicationsEffect.NavigateToDetails -> onApplicationSelected(effect.identity)
-                ApplicationsEffect.NavigateToOnboarding -> onAddAccount()
-                is ApplicationsEffect.ShowMessage -> snackbarHostState.showSnackbar(
-                    effect.message.resolve(resources),
-                )
+                is ApplicationsEffect.NavigateToDetails -> onApplicationSelected(effect.storeAppPackageId)
             }
         }
     }
-    ApplicationsScreen(state, viewModel::onAction)
+    LaunchedEffect(uiState.notice) {
+        uiState.notice?.let { notice ->
+            snackbarHostState.showSnackbar(notice.resolve(resources))
+            viewModel.onAction(ApplicationsAction.NoticeShown)
+        }
+    }
+    ApplicationsScreen(uiState, viewModel::onAction)
 }

@@ -1,13 +1,13 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation
 
-import com.tomasrepcik.shipwing.feature.applications.domain.usecase.SyncCatalogUseCase
+import com.tomasrepcik.shipwing.feature.applications.domain.usecase.RefreshStoreAppsUseCase
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsAction
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsEffect
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsViewModel
 import com.tomasrepcik.shipwing.test.FakeAccountRepository
-import com.tomasrepcik.shipwing.test.FakeCatalogRepository
+import com.tomasrepcik.shipwing.test.FakeStoreAppRepository
 import com.tomasrepcik.shipwing.test.FakeNetworkPolicy
-import com.tomasrepcik.shipwing.test.FakeNewBuildNotifier
+import com.tomasrepcik.shipwing.test.StoreAppBuildNotificationsFixture
 import com.tomasrepcik.shipwing.test.FakeSettingsRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import com.tomasrepcik.shipwing.test.TestFixtures
@@ -27,20 +27,20 @@ class ApplicationsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private lateinit var catalog: FakeCatalogRepository
+    private lateinit var storeApps: FakeStoreAppRepository
     private lateinit var sut: ApplicationsViewModel
 
     @Before
     fun setUp() {
         val accounts = FakeAccountRepository()
-        catalog = FakeCatalogRepository()
+        storeApps = FakeStoreAppRepository()
         sut = ApplicationsViewModel(
-            catalog,
+            storeApps,
             accounts,
-            SyncCatalogUseCase(
+            RefreshStoreAppsUseCase(
                 accounts,
-                catalog,
-                FakeNewBuildNotifier(),
+                storeApps,
+                StoreAppBuildNotificationsFixture().useCase,
                 FakeSettingsRepository(),
                 FakeNetworkPolicy(),
             ),
@@ -48,13 +48,13 @@ class ApplicationsViewModelTest {
     }
 
     @Test
-    fun `Given repository applications when the ViewModel starts then it renders the application list`() =
+    fun `Given repository store apps when the ViewModel starts then it renders the package list`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            val expected = listOf(TestFixtures.application())
+            val expected = listOf(TestFixtures.storeAppPackage())
 
             // WHEN
-            sut.onAction(ApplicationsAction.Started)
+            sut.onAction(ApplicationsAction.ScreenOpened)
             advanceUntilIdle()
 
             // THEN
@@ -63,24 +63,24 @@ class ApplicationsViewModelTest {
         }
 
     @Test
-    fun `Given an application identity when it is clicked then typed detail navigation is emitted`() =
+    fun `Given a store app package ID when it is clicked then typed detail navigation is emitted`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
             val effect = async { sut.effects.first() }
 
             // WHEN
-            sut.onAction(ApplicationsAction.ApplicationClicked(TestFixtures.identity))
+            sut.onAction(ApplicationsAction.ApplicationClicked(TestFixtures.storeAppPackageId))
             advanceUntilIdle()
 
             // THEN
-            assertEquals(ApplicationsEffect.NavigateToDetails(TestFixtures.identity), effect.await())
+            assertEquals(ApplicationsEffect.NavigateToDetails(TestFixtures.storeAppPackageId), effect.await())
         }
 
     @Test
     fun `Given rendered applications when refresh completes then content remains and refreshing stops`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            sut.onAction(ApplicationsAction.Started)
+            sut.onAction(ApplicationsAction.ScreenOpened)
             advanceUntilIdle()
 
             // WHEN
@@ -89,7 +89,7 @@ class ApplicationsViewModelTest {
 
             // THEN
             assertFalse(sut.state.value.isRefreshing)
-            assertEquals(1, catalog.refreshedAccounts.size)
-            assertEquals(listOf(TestFixtures.application()), sut.state.value.applications)
+            assertEquals(1, storeApps.refreshedAccounts.size)
+            assertEquals(listOf(TestFixtures.storeAppPackage()), sut.state.value.applications)
         }
 }

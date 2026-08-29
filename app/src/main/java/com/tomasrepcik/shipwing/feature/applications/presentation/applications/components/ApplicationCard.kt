@@ -23,11 +23,11 @@ import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
 import com.tomasrepcik.shipwing.core.designsystem.StatusPill
 import com.tomasrepcik.shipwing.core.designsystem.StatusTone
-import com.tomasrepcik.shipwing.core.model.ApplicationSummary
+import com.tomasrepcik.shipwing.core.model.StoreAppPackage
 
 @Composable
 fun ApplicationCard(
-    application: ApplicationSummary,
+    storeAppPackage: StoreAppPackage,
     onOpen: () -> Unit,
     onFavoriteToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -38,37 +38,37 @@ fun ApplicationCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
         ) {
-            AppTile(application.name)
-            ApplicationIdentity(application, Modifier.weight(1f))
-            FavoriteButton(application, onFavoriteToggle)
+            AppTile(storeAppPackage.displayName)
+            ApplicationIdentity(storeAppPackage, Modifier.weight(1f))
+            FavoriteButton(storeAppPackage, onFavoriteToggle)
         }
     }
 }
 
 @Composable
-private fun ApplicationIdentity(application: ApplicationSummary, modifier: Modifier = Modifier) {
-    val (statusLabel, statusTone) = applicationStatus(application)
+private fun ApplicationIdentity(storeAppPackage: StoreAppPackage, modifier: Modifier = Modifier) {
+    val (statusLabel, statusTone) = determineApplicationStatus(storeAppPackage)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2)) {
-        Text(application.name, style = MaterialTheme.typography.titleMedium)
+        Text(storeAppPackage.displayName, style = MaterialTheme.typography.titleMedium)
         Text(
-            application.identity.packageName,
+            storeAppPackage.storeAppPackageId.packageName,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
-            StatusPill(application.accountLabel)
+            StatusPill(storeAppPackage.accountLabel)
             StatusPill(statusLabel, statusTone)
         }
     }
 }
 
 @Composable
-private fun FavoriteButton(application: ApplicationSummary, onFavoriteToggle: () -> Unit) {
-    val icon: ImageVector = if (application.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder
+private fun FavoriteButton(storeAppPackage: StoreAppPackage, onFavoriteToggle: () -> Unit) {
+    val icon: ImageVector = if (storeAppPackage.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder
     val description = stringResource(
-        if (application.isFavorite) R.string.applications_remove_favorite else R.string.applications_add_favorite,
+        if (storeAppPackage.isFavorite) R.string.applications_remove_favorite else R.string.applications_add_favorite,
     )
-    val tint = if (application.isFavorite) {
+    val tint = if (storeAppPackage.isFavorite) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -79,15 +79,15 @@ private fun FavoriteButton(application: ApplicationSummary, onFavoriteToggle: ()
 }
 
 @Composable
-private fun applicationStatus(application: ApplicationSummary): Pair<String, StatusTone> {
-    val hasUpdate = application.latestVersionCode != null &&
-        (application.installedVersionCode == null ||
-            application.latestVersionCode > application.installedVersionCode)
+private fun determineApplicationStatus(storeAppPackage: StoreAppPackage): Pair<String, StatusTone> {
+    val hasUpdate = storeAppPackage.latestVersionCode != null &&
+        (storeAppPackage.installedVersionCode == null ||
+            storeAppPackage.latestVersionCode > storeAppPackage.installedVersionCode)
     return if (hasUpdate) {
-        stringResource(R.string.applications_update_version, application.latestVersionCode) to StatusTone.ACCENT
+        stringResource(R.string.applications_update_version, storeAppPackage.latestVersionCode) to StatusTone.ACCENT
     } else {
         val label = stringResource(
-            if (application.installedVersionCode == null) {
+            if (storeAppPackage.installedVersionCode == null) {
                 R.string.applications_filter_not_installed
             } else {
                 R.string.applications_up_to_date

@@ -38,7 +38,7 @@ internal fun ApplicationGroup.displayLabel(): String = stringResource(
 
 @Composable
 internal fun ApplicationGroupKey.displayLabel(): String = when (this) {
-    is ApplicationGroupKey.Dynamic -> value
+    is ApplicationGroupKey.Dynamic -> label
     ApplicationGroupKey.Installed -> stringResource(R.string.applications_filter_installed)
     ApplicationGroupKey.NotInstalled -> stringResource(R.string.applications_filter_not_installed)
     ApplicationGroupKey.UpdateAvailable -> stringResource(R.string.applications_update_available)
