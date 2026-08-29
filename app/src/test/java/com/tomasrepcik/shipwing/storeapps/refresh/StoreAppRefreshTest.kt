@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.storeapps
+package com.tomasrepcik.shipwing.storeapps.refresh
 
 import com.tomasrepcik.shipwing.storeapps.BuildState
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId

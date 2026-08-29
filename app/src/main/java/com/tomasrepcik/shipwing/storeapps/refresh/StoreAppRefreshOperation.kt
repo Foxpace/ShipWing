@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.storeapps
+package com.tomasrepcik.shipwing.storeapps.refresh
 
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
@@ -7,7 +7,8 @@ import com.tomasrepcik.shipwing.accounts.storage.AccountDao
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppDao
 import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreApps
-import com.tomasrepcik.shipwing.storeapps.AccountStoreAppRefresh
+import com.tomasrepcik.shipwing.storeapps.InstalledPackageProvider
+import com.tomasrepcik.shipwing.storeapps.mapStoreAppStorageError
 import java.time.Clock
 
 internal class StoreAppRefreshOperation(

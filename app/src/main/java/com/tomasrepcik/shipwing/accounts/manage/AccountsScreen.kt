@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,8 +20,6 @@ import com.tomasrepcik.shipwing.platform.design.ShipWingTopBar
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.Account
 import com.tomasrepcik.shipwing.accounts.AccountType
-import com.tomasrepcik.shipwing.accounts.AccountList
-import com.tomasrepcik.shipwing.accounts.AccountRemovalConfirmation
 
 @Composable
 fun AccountsScreen(

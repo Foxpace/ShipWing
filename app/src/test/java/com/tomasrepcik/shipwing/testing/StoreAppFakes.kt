@@ -8,7 +8,7 @@ import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
 import com.tomasrepcik.shipwing.platform.network.NetworkPolicy
 import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
-import com.tomasrepcik.shipwing.storeapps.AccountStoreAppRefresh
+import com.tomasrepcik.shipwing.storeapps.refresh.AccountStoreAppRefresh
 import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotification
 import com.tomasrepcik.shipwing.notifications.PublishedBuildNotificationRepository
 import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher

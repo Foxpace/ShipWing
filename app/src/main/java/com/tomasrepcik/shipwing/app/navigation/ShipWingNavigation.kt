@@ -39,9 +39,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
-import com.tomasrepcik.shipwing.accounts.AccountsRoute
+import com.tomasrepcik.shipwing.accounts.manage.AccountsRoute
 import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingRoute
 import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsRoute
 import com.tomasrepcik.shipwing.storeapps.build.BuildDetailsRoute

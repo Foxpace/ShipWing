@@ -8,8 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.Constraints
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
+import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
 import com.tomasrepcik.shipwing.downloads.DownloadRepository
 import com.tomasrepcik.shipwing.history.HistoryRepository
 import java.time.Duration

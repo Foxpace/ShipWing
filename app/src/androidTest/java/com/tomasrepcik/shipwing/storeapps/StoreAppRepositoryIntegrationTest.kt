@@ -10,9 +10,6 @@ import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
 import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.BuildState
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.accounts.storage.AccountEntity
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildEntity
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppPackageEntity
@@ -21,11 +18,7 @@ import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetSelector
 import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetUnavailableReason
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreApps
 import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
-import com.tomasrepcik.shipwing.storeapps.InstalledPackageProvider
-import com.tomasrepcik.shipwing.storeapps.OfflineFirstStoreAppRepository
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuildLookup
-import com.tomasrepcik.shipwing.storeapps.StoreAppRefreshOperation
-import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
+import com.tomasrepcik.shipwing.storeapps.refresh.StoreAppRefreshOperation
 import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
 import java.time.Clock
 import java.time.Instant

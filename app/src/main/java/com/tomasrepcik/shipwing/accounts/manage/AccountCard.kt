@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.storeapps
+package com.tomasrepcik.shipwing.storeapps.refresh
 
 data class StoreAppRefreshSummary(
     val storeAppPackageCount: Int,

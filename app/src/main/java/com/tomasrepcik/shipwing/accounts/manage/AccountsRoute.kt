@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable

@@ -9,7 +9,7 @@ import com.tomasrepcik.shipwing.platform.createUiText
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
 import com.tomasrepcik.shipwing.accounts.AccountRepository
-import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
+import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow

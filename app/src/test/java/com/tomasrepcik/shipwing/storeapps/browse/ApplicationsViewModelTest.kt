@@ -1,9 +1,6 @@
 package com.tomasrepcik.shipwing.storeapps.browse
 
-import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsAction
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsEffect
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsViewModel
+import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
 import com.tomasrepcik.shipwing.testing.FakeAccountRepository
 import com.tomasrepcik.shipwing.testing.FakeStoreAppRepository
 import com.tomasrepcik.shipwing.testing.FakeNetworkPolicy

@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.storeapps
+package com.tomasrepcik.shipwing.storeapps.refresh
 
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.storeapps.BuildState
@@ -8,7 +8,6 @@ import com.tomasrepcik.shipwing.storeapps.storage.StoreAppPackageEntity
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreAppPackage
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreApps
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreAppBuild
-import com.tomasrepcik.shipwing.storeapps.AccountStoreAppRefresh
 
 internal data class StoreAppRefresh(
     val refreshedAtEpochMillis: Long,

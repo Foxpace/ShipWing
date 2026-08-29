@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import com.tomasrepcik.shipwing.accounts.Account
 import com.tomasrepcik.shipwing.accounts.AccountId

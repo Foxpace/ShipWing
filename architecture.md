@@ -66,6 +66,7 @@ Use capability-first packages under `com.tomasrepcik.shipwing`:
 app/
   navigation/
 accounts/
+  manage/
   onboarding/
   google/
   storage/
@@ -73,6 +74,7 @@ storeapps/
   browse/
   details/
   build/
+  refresh/
   googleplay/
   storage/
 downloads/
@@ -94,9 +96,11 @@ platform/
 testing/              test source sets only
 ```
 
-The top-level packages name ShipWing capabilities. Keep models, repository contracts, use cases, and a capability's only screen at that capability root. A capability with several screens uses screen names such as `storeapps/browse`, `storeapps/details`, and `storeapps/build`.
+The top-level packages name ShipWing capabilities. Keep models, repository contracts, use cases, and a capability's only screen at that capability root. A capability with several screens uses screen names such as `accounts/manage`, `storeapps/browse`, `storeapps/details`, and `storeapps/build`. Named non-screen workflows may use their own package when they form a cohesive implementation cluster, such as `storeapps/refresh`.
 
 Create a child package only for a named user capability, external system, persistence mechanism, or at least three closely related files. Do not create packages named `feature`, `data`, `domain`, `presentation`, `repository`, `usecase`, `model`, or `components`. Cross-feature use does not make a type platform-owned; keep it with the capability whose language and rules it represents. Reserve `platform` for code with no capability owner.
+
+Treat more than 12 direct production Kotlin files in one package as a review trigger. Split only when the files already share a domain name and reason to change. A smaller package may still deserve a child package when it contains a clear capability cluster. Do not split a cohesive screen or capability merely to equalize file counts.
 
 Files and packages follow one reason to change:
 

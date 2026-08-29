@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.UiText

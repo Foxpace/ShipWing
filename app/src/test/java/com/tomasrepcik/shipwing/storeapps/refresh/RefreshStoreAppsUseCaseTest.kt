@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.storeapps
+package com.tomasrepcik.shipwing.storeapps.refresh
 
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
@@ -8,9 +8,6 @@ import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.AccountType
 import com.tomasrepcik.shipwing.settings.ShipWingSettings
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
-import com.tomasrepcik.shipwing.storeapps.AccountStoreAppRefresh
-import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
-import com.tomasrepcik.shipwing.storeapps.StoreAppRefreshSummary
 import com.tomasrepcik.shipwing.testing.DataFixtures
 import com.tomasrepcik.shipwing.testing.FakeAccountRepository
 import com.tomasrepcik.shipwing.testing.FakeStoreAppRepository

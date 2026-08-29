@@ -1,4 +1,4 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

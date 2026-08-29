@@ -33,7 +33,7 @@ import com.tomasrepcik.shipwing.accounts.AccountDataRemover
 import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.accounts.ConnectGoogleAccountUseCase
 import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
-import com.tomasrepcik.shipwing.accounts.AccountsViewModel
+import com.tomasrepcik.shipwing.accounts.manage.AccountsViewModel
 import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingViewModel
 import com.tomasrepcik.shipwing.storeapps.googleplay.AndroidPublisherService
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppDao
@@ -45,11 +45,11 @@ import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayStoreAppRemoteDat
 import com.tomasrepcik.shipwing.storeapps.googleplay.PlayReportingService
 import com.tomasrepcik.shipwing.storeapps.OfflineFirstStoreAppRepository
 import com.tomasrepcik.shipwing.storeapps.AndroidInstalledPackageProvider
-import com.tomasrepcik.shipwing.storeapps.StoreAppRefreshOperation
+import com.tomasrepcik.shipwing.storeapps.refresh.StoreAppRefreshOperation
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildLookup
 import com.tomasrepcik.shipwing.storeapps.InstalledPackageProvider
 import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
-import com.tomasrepcik.shipwing.storeapps.RefreshStoreAppsUseCase
+import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
 import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsViewModel
 import com.tomasrepcik.shipwing.storeapps.build.BuildDetailsViewModel
 import com.tomasrepcik.shipwing.storeapps.details.ApplicationDetailsViewModel

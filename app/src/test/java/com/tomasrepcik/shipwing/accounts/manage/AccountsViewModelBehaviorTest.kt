@@ -1,11 +1,9 @@
-package com.tomasrepcik.shipwing.accounts
+package com.tomasrepcik.shipwing.accounts.manage
 
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.accounts.AccountDataRemover
 import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
-import com.tomasrepcik.shipwing.accounts.AccountsAction
-import com.tomasrepcik.shipwing.accounts.AccountsViewModel
 import com.tomasrepcik.shipwing.testing.FakeAccountRepository
 import com.tomasrepcik.shipwing.testing.FakeDownloadRepository
 import com.tomasrepcik.shipwing.testing.MainDispatcherRule
