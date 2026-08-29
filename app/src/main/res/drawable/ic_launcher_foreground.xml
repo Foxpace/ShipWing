@@ -4,14 +4,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A bold install glyph: the app's central action at a glance. -->
+    <path
+        android:fillColor="#A9C7FA"
+        android:pathData="M22,36c14,2 25,10 32,22c7,-12 18,-20 32,-22c-4,16 -14,30 -32,42c-18,-12 -28,-26 -32,-42z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M48,25L60,25L60,54L73,54L54,75L35,54L48,54L48,25z" />
-    <path
-        android:fillColor="#90CDDF"
-        android:pathData="M29,76L39,76L39,82L69,82L69,76L79,76L79,91L29,91L29,76z" />
-    <path
-        android:fillColor="#C6E8F4"
-        android:pathData="M39,72L69,72L69,77L39,77L39,72z" />
+        android:pathData="M49,27h10v30h10L54,75 39,57h10z" />
 </vector>
