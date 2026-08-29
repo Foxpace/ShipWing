@@ -1,6 +1,8 @@
 package com.tomasrepcik.shipwing.core.common
 
 import com.tomasrepcik.shipwing.R
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertFailsWith
 import org.junit.Assert.assertEquals
@@ -13,13 +15,13 @@ class AppResultTest {
     @Test
     fun `Given a successful result when mapped then the transformed value is returned`() {
         // GIVEN
-        val result: AppResult<Int> = AppResult.Success(21)
+        val successfulNumber: AppResult<Int> = AppResult.Success(21)
 
         // WHEN
-        val mapped = result.map { value -> value * 2 }
+        val mappedNumber = successfulNumber.map { number -> number * 2 }
 
         // THEN
-        assertEquals(AppResult.Success(42), mapped)
+        assertEquals(AppResult.Success(42), mappedNumber)
     }
 
     @Test
@@ -28,25 +30,25 @@ class AppResultTest {
         val failure = AppResult.Failure(AppError(AppErrorCode.NETWORK, "offline"))
 
         // WHEN
-        val mapped = failure.map { value: Int -> value * 2 }
+        val mappedFailure = failure.map { number: Int -> number * 2 }
 
         // THEN
-        assertSame(failure, mapped)
+        assertSame(failure, mappedFailure)
     }
 
     @Test
-    fun `Given an operation throws when guarded then its exception is mapped to an application failure`() {
+    fun `Given an operation throws when guarded then its exception is mapped to an AppResult failure`() {
         // GIVEN
         val exception = IllegalStateException("broken")
 
         // WHEN
-        val result = appResultOf(
+        val guardedOperationResult = runAsAppResult(
             error = { cause -> AppError(AppErrorCode.STORAGE, "write failed", cause) },
             block = { throw exception },
         )
 
         // THEN
-        val failure = result as AppResult.Failure
+        val failure = guardedOperationResult as AppResult.Failure
         assertEquals(AppErrorCode.STORAGE, failure.error.code)
         assertSame(exception, failure.error.cause)
     }
@@ -58,7 +60,7 @@ class AppResultTest {
 
         // WHEN
         val thrown = assertThrows(CancellationException::class.java) {
-            appResultOf(
+            runAsAppResult(
                 error = { cause -> AppError(AppErrorCode.UNKNOWN, "unexpected", cause) },
                 block = { throw cancellation },
             )
@@ -75,7 +77,7 @@ class AppResultTest {
 
         // WHEN
         val thrown = assertFailsWith<CancellationException> {
-            suspendAppResultOf(
+            runSuspendAsAppResult(
                 error = { cause -> AppError(AppErrorCode.UNKNOWN, "unexpected", cause) },
                 block = { throw cancellation },
             )
@@ -86,22 +88,52 @@ class AppResultTest {
     }
 
     @Test
-    fun `Given every application error code when converted for display then it has a stable user message`() {
+    fun `Given a shared AppError when a suspending operation fails then AppResult retains its cause`() = runTest {
+        // GIVEN
+        val storageError = AppError(AppErrorCode.STORAGE, "write failed")
+        val exception = IllegalStateException("broken")
+
+        // WHEN
+        val guardedOperationResult = runSuspendAsAppResult(storageError) { throw exception }
+
+        // THEN
+        val failure = guardedOperationResult as AppResult.Failure
+        assertEquals(AppErrorCode.STORAGE, failure.error.code)
+        assertSame(exception, failure.error.cause)
+    }
+
+    @Test
+    fun `Given a stream fails when represented as AppResult then it emits an AppResult failure`() = runTest {
+        // GIVEN
+        val storageError = AppError(AppErrorCode.STORAGE, "observation failed")
+        val exception = IllegalStateException("broken")
+
+        // WHEN
+        val observedResult = flow<Int> { throw exception }.asAppResult(storageError).single()
+
+        // THEN
+        val failure = observedResult as AppResult.Failure
+        assertEquals(AppErrorCode.STORAGE, failure.error.code)
+        assertSame(exception, failure.error.cause)
+    }
+
+    @Test
+    fun `Given every app error code when converted for display then it has a stable user message`() {
         // GIVEN
         val expected = mapOf(
-            AppErrorCode.NETWORK to uiText(R.string.error_network),
-            AppErrorCode.TIMEOUT to uiText(R.string.error_timeout),
-            AppErrorCode.UNAUTHORIZED to uiText(R.string.error_unauthorized),
-            AppErrorCode.FORBIDDEN to uiText(R.string.error_forbidden),
-            AppErrorCode.NOT_FOUND to uiText(R.string.error_not_found),
-            AppErrorCode.VALIDATION to uiText(R.string.error_validation),
-            AppErrorCode.CONFLICT to uiText(R.string.error_conflict),
-            AppErrorCode.STORAGE to uiText(R.string.error_storage),
-            AppErrorCode.UNKNOWN to uiText(R.string.error_unknown),
+            AppErrorCode.NETWORK to createUiText(R.string.error_network),
+            AppErrorCode.TIMEOUT to createUiText(R.string.error_timeout),
+            AppErrorCode.UNAUTHORIZED to createUiText(R.string.error_unauthorized),
+            AppErrorCode.FORBIDDEN to createUiText(R.string.error_forbidden),
+            AppErrorCode.NOT_FOUND to createUiText(R.string.error_not_found),
+            AppErrorCode.VALIDATION to createUiText(R.string.error_validation),
+            AppErrorCode.CONFLICT to createUiText(R.string.error_conflict),
+            AppErrorCode.STORAGE to createUiText(R.string.error_storage),
+            AppErrorCode.UNKNOWN to createUiText(R.string.error_unknown),
         )
 
         // WHEN
-        val messages = AppErrorCode.entries.associateWith { code -> AppError(code, "diagnostic").userMessage() }
+        val messages = AppErrorCode.entries.associateWith { code -> AppError(code, "diagnostic").toUserMessage() }
 
         // THEN
         assertEquals(expected, messages)

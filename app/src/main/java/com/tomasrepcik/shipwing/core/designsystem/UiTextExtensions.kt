@@ -6,6 +6,6 @@ import com.tomasrepcik.shipwing.core.common.UiText
 
 @Composable
 @Suppress("SpreadOperator")
-fun UiText.localized(): String = when (this) {
+fun UiText.resolveLocalizedText(): String = when (this) {
     is UiText.Resource -> stringResource(id, *formatArgs.toTypedArray())
 }

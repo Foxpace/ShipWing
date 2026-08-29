@@ -10,7 +10,7 @@ sealed interface UiText {
     ) : UiText
 }
 
-fun uiText(@StringRes id: Int, vararg formatArgs: Any): UiText = UiText.Resource(id, formatArgs.toList())
+fun createUiText(@StringRes id: Int, vararg formatArgs: Any): UiText = UiText.Resource(id, formatArgs.toList())
 
 @Suppress("SpreadOperator")
 fun UiText.resolve(resources: Resources): String = when (this) {

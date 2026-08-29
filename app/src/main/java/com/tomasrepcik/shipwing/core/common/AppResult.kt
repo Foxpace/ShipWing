@@ -2,6 +2,10 @@ package com.tomasrepcik.shipwing.core.common
 
 import com.tomasrepcik.shipwing.R
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 
 @Suppress("AbstractClassCanBeInterface")
 sealed class AppResult<out T> {
@@ -9,7 +13,7 @@ sealed class AppResult<out T> {
 
     data class Failure(val error: AppError) : AppResult<Nothing>() {
         init {
-            AppDiagnostics.error(error)
+            AppDiagnostics.recordError(error)
         }
     }
 }
@@ -39,8 +43,15 @@ inline fun <T, R> AppResult<T>.map(transform: (T) -> R): AppResult<R> = when (th
     is AppResult.Failure -> this
 }
 
+suspend inline fun <T, R> AppResult<T>.then(
+    crossinline next: suspend (T) -> AppResult<R>,
+): AppResult<R> = when (this) {
+    is AppResult.Success -> next(value)
+    is AppResult.Failure -> this
+}
+
 @Suppress("TooGenericExceptionCaught")
-inline fun <T> appResultOf(
+inline fun <T> runAsAppResult(
     error: (Throwable) -> AppError,
     block: () -> T,
 ): AppResult<T> = try {
@@ -52,7 +63,7 @@ inline fun <T> appResultOf(
 }
 
 @Suppress("TooGenericExceptionCaught")
-suspend inline fun <T> suspendAppResultOf(
+suspend inline fun <T> runSuspendAsAppResult(
     error: (Throwable) -> AppError,
     crossinline block: suspend () -> T,
 ): AppResult<T> = try {
@@ -63,7 +74,35 @@ suspend inline fun <T> suspendAppResultOf(
     AppResult.Failure(error(throwable))
 }
 
-fun AppError.userMessage(): UiText = uiText(
+@Suppress("TooGenericExceptionCaught")
+suspend inline fun <T> runSuspendAsAppResult(
+    error: AppError,
+    crossinline block: suspend () -> T,
+): AppResult<T> = try {
+    AppResult.Success(block())
+} catch (cancellation: CancellationException) {
+    throw cancellation
+} catch (throwable: Exception) {
+    AppResult.Failure(error.copy(cause = throwable))
+}
+
+fun <T> Flow<T>.asAppResult(error: AppError): Flow<AppResult<T>> =
+    map<T, AppResult<T>> { value -> AppResult.Success(value) }
+        .catch { failure ->
+            if (failure is CancellationException) throw failure
+            emit(AppResult.Failure(error.copy(cause = failure)))
+        }
+
+suspend fun <T> FlowCollector<AppResult<T>>.emitFailureOrThrowCancellation(
+    throwable: Throwable,
+    error: (Throwable) -> AppError,
+) {
+    if (throwable is CancellationException) throw throwable
+
+    emit(AppResult.Failure(error(throwable)))
+}
+
+fun AppError.toUserMessage(): UiText = createUiText(
     when (code) {
         AppErrorCode.NETWORK -> R.string.error_network
         AppErrorCode.TIMEOUT -> R.string.error_timeout

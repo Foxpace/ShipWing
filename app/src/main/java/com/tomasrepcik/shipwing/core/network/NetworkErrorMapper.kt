@@ -10,7 +10,7 @@ fun Throwable.toNetworkError(operation: String): AppError = when (this) {
     is SocketTimeoutException -> AppError(AppErrorCode.TIMEOUT, "$operation timed out", this, isRetryable = true)
     is IOException -> AppError(AppErrorCode.NETWORK, "$operation failed due to network I/O", this, isRetryable = true)
     is HttpException -> AppError(
-        code = responseCode(code()),
+        code = mapResponseCode(code()),
         diagnosticMessage = "$operation failed with HTTP ${code()}",
         cause = this,
         context = mapOf("httpStatus" to code().toString(), "operation" to operation),
@@ -19,7 +19,7 @@ fun Throwable.toNetworkError(operation: String): AppError = when (this) {
     else -> AppError(AppErrorCode.UNKNOWN, "$operation failed", this)
 }
 
-private fun responseCode(status: Int): AppErrorCode = when (status) {
+private fun mapResponseCode(status: Int): AppErrorCode = when (status) {
     UNAUTHORIZED -> AppErrorCode.UNAUTHORIZED
     FORBIDDEN -> AppErrorCode.FORBIDDEN
     NOT_FOUND -> AppErrorCode.NOT_FOUND

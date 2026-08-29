@@ -5,36 +5,28 @@ import java.util.logging.Logger
 
 object AppDiagnostics {
     private val logger = Logger.getLogger(LOG_TAG)
+    private val recentIssues = ArrayDeque<DiagnosticIssue>()
 
-    fun error(error: AppError, operation: String? = null) {
-        logger.log(Level.SEVERE, message(error, operation))
+    fun recordError(error: AppError, operation: String? = null) {
+        val issue = error.toDiagnosticIssue(operation)
+        synchronized(recentIssues) {
+            if (recentIssues.size == MAX_RECENT_ISSUES) recentIssues.removeFirst()
+            recentIssues.addLast(issue)
+        }
+        logger.log(Level.SEVERE, issue.message())
     }
 
-    fun message(error: AppError, operation: String? = null): String = buildString {
-        append(ERROR_PREFIX)
-        operation?.let { value -> append(" operation=").append(value) }
-        append(" code=").append(error.code.name)
-        append(" retryable=").append(error.isRetryable)
-        append(" diagnostic=\"").append(error.diagnosticMessage).append('"')
-        error.cause?.let { cause -> append(" cause=").append(cause.javaClass.simpleName) }
-        val safeContext = error.context.filterKeys(SAFE_CONTEXT_KEYS::contains)
-        if (safeContext.isNotEmpty()) append(" context=").append(safeContext)
+    fun recentIssues(): List<DiagnosticIssue> = synchronized(recentIssues) {
+        recentIssues.toList()
     }
+
+    fun clearRecentIssues() {
+        synchronized(recentIssues) { recentIssues.clear() }
+    }
+
+    fun message(error: AppError, operation: String? = null): String =
+        error.toDiagnosticIssue(operation).message()
 
     private const val LOG_TAG = "ShipWing"
-    private const val ERROR_PREFIX = "[SHIPWING_ERROR]"
-    private val SAFE_CONTEXT_KEYS = setOf(
-        "artifactReason",
-        "biometricErrorCode",
-        "cancelled",
-        "cellularApprovalRequired",
-        "downgradeConfirmationRequired",
-        "googleStatusCode",
-        "httpStatus",
-        "knownSizeBytes",
-        "operation",
-        "packageName",
-        "reauthorizationRequired",
-        "verificationReason",
-    )
+    private const val MAX_RECENT_ISSUES = 100
 }

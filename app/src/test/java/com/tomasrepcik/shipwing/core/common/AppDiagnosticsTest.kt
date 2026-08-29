@@ -18,6 +18,7 @@ class AppDiagnosticsTest {
     @Before
     fun setUp() {
         records.clear()
+        AppDiagnostics.clearRecentIssues()
         logger = Logger.getLogger("ShipWing")
         handler = object : Handler() {
             override fun publish(record: LogRecord) {
@@ -34,6 +35,7 @@ class AppDiagnosticsTest {
     @After
     fun tearDown() {
         logger.removeHandler(handler)
+        AppDiagnostics.clearRecentIssues()
     }
 
     @Test
@@ -45,6 +47,8 @@ class AppDiagnosticsTest {
             cause = IllegalStateException("secret details"),
             context = mapOf(
                 "httpStatus" to "401",
+                "apkVerificationReason" to "PACKAGE_NAME",
+                "packageOperationCancelled" to "true",
                 "accessToken" to "must-not-be-logged",
             ),
         )
@@ -52,14 +56,16 @@ class AppDiagnosticsTest {
         // WHEN
         val message = AppDiagnostics.message(
             error = error,
-            operation = "catalogRefresh",
+            operation = "storeAppRefresh",
         )
 
         // THEN
         assertTrue(message.contains("[SHIPWING_ERROR]"))
-        assertTrue(message.contains("operation=catalogRefresh"))
+        assertTrue(message.contains("operation=storeAppRefresh"))
         assertTrue(message.contains("code=UNAUTHORIZED"))
         assertTrue(message.contains("httpStatus=401"))
+        assertTrue(message.contains("apkVerificationReason=PACKAGE_NAME"))
+        assertTrue(message.contains("packageOperationCancelled=true"))
         assertTrue(message.contains("cause=IllegalStateException"))
         assertFalse(message.contains("must-not-be-logged"))
         assertFalse(message.contains("secret details"))
@@ -73,11 +79,13 @@ class AppDiagnosticsTest {
         }
 
         // WHEN
-        val result = appResultOf(error) { error("database secret") }
+        val guardedOperationResult = runAsAppResult(error) { error("database secret") }
 
         // THEN
-        assertTrue(result is AppResult.Failure)
+        assertTrue(guardedOperationResult is AppResult.Failure)
         assertEquals(1, records.count { record -> record.message.startsWith("[SHIPWING_ERROR]") })
         assertFalse(records.single().message.contains("database secret"))
+        assertEquals(AppErrorCode.STORAGE, AppDiagnostics.recentIssues().single().code)
+        assertEquals("IllegalStateException", AppDiagnostics.recentIssues().single().causeType)
     }
 }

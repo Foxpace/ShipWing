@@ -141,9 +141,9 @@ fun StatusPill(label: String, tone: StatusTone = StatusTone.NEUTRAL) {
 fun SectionHeading(title: String, trailing: String? = null) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        trailing?.let { value ->
+        trailing?.let { trailingLabel ->
             Text(
-                value,
+                trailingLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
