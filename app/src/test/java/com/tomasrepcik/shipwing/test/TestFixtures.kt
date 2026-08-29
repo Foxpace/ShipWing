@@ -1,27 +1,31 @@
 package com.tomasrepcik.shipwing.test
 
+import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AccountProfile
+import com.tomasrepcik.shipwing.core.model.Account
 import com.tomasrepcik.shipwing.core.model.AccountType
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.ApplicationSummary
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.StoreAppPackage
 import com.tomasrepcik.shipwing.core.model.BuildState
-import com.tomasrepcik.shipwing.core.model.DownloadRecord
-import com.tomasrepcik.shipwing.core.model.DownloadState
-import com.tomasrepcik.shipwing.core.model.InstallAction
-import com.tomasrepcik.shipwing.core.model.InstallResult
-import com.tomasrepcik.shipwing.core.model.InstallationHistory
-import com.tomasrepcik.shipwing.core.model.ReleaseBuild
-import com.tomasrepcik.shipwing.core.model.ReleaseKey
+import com.tomasrepcik.shipwing.core.model.ApkSetDownload
+import com.tomasrepcik.shipwing.core.model.ApkSetDownloadState
+import com.tomasrepcik.shipwing.core.model.InstallationAction
+import com.tomasrepcik.shipwing.core.model.InstallationResult
+import com.tomasrepcik.shipwing.core.model.InstallationAttempt
+import com.tomasrepcik.shipwing.core.model.StoreAppBuild
+import com.tomasrepcik.shipwing.core.model.StoreAppBuildId
 import com.tomasrepcik.shipwing.core.model.TrackType
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileId
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileKey
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileMetadata
 import com.tomasrepcik.shipwing.feature.accounts.domain.model.AccountCredential
-import com.tomasrepcik.shipwing.feature.downloads.domain.repository.InstallationRequest
-import com.tomasrepcik.shipwing.feature.notifications.domain.model.NewBuildNotification
+import com.tomasrepcik.shipwing.feature.downloads.domain.model.DownloadedApkSet
+import com.tomasrepcik.shipwing.feature.notifications.domain.model.StoreAppBuildNotification
 import java.time.Instant
 
 object TestFixtures {
     val accountId = AccountId("account-id")
-    val identity = AppIdentity(accountId, "com.example.shipwing")
+    val storeAppPackageId = StoreAppPackageId(accountId, "com.example.shipwing")
     val serviceAccountJson = """
         {
           "type":"service_account",
@@ -36,7 +40,7 @@ object TestFixtures {
     fun account(
         id: AccountId = accountId,
         connected: Boolean = true,
-    ) = AccountProfile(id, "QA", AccountType.SERVICE_ACCOUNT, "qa@example.com", connected, null)
+    ) = Account(id, "QA", AccountType.SERVICE_ACCOUNT, "qa@example.com", connected, null)
 
     fun serviceAccountCredential() = AccountCredential.ServiceAccount(
         email = "qa@example.com",
@@ -47,12 +51,12 @@ object TestFixtures {
 
     fun googleCredential() = AccountCredential.GoogleOAuth("qa@example.com", "token")
 
-    fun application(
-        identity: AppIdentity = this.identity,
+    fun storeAppPackage(
+        storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
         installedVersionCode: Long? = 40,
         latestVersionCode: Long? = 42,
-    ) = ApplicationSummary(
-        identity,
+    ) = StoreAppPackage(
+        storeAppPackageId,
         "Example",
         "QA",
         false,
@@ -62,34 +66,34 @@ object TestFixtures {
     )
 
     fun build(
-        identity: AppIdentity = this.identity,
+        storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
         versionCode: Long = 42,
-        artifactUrls: List<String> = listOf("https://example.test/base.apk"),
-    ) = ReleaseBuild(
-        identity = identity,
+        apkDownloadUrls: List<String> = listOf("https://example.test/base.apk"),
+    ) = StoreAppBuild(
+        storeAppPackageId = storeAppPackageId,
         accountLabel = "QA",
-        applicationName = "Example",
+        storeAppName = "Example",
         track = "internal",
         trackType = TrackType.INTERNAL,
         releaseName = "Version $versionCode",
         versionCode = versionCode,
         lifecycleStatus = "completed",
-        state = BuildState.AVAILABLE,
+        buildState = BuildState.AVAILABLE,
         compatibilityExplanation = null,
         releaseNotes = "Release notes",
         downloadSizeBytes = 1_024,
-        artifactUrls = artifactUrls,
+        apkDownloadUrls = apkDownloadUrls,
         discoveredAt = Instant.EPOCH,
     )
 
     fun download(
         id: String = "download-id",
-        identity: AppIdentity = this.identity,
-        state: DownloadState = DownloadState.DOWNLOADED,
-    ) = DownloadRecord(
+        storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
+        state: ApkSetDownloadState = ApkSetDownloadState.DOWNLOADED,
+    ) = ApkSetDownload(
         id = id,
-        identity = identity,
-        applicationName = "Example",
+        storeAppPackageId = storeAppPackageId,
+        storeAppName = "Example",
         track = "internal",
         versionCode = 42,
         state = state,
@@ -99,31 +103,30 @@ object TestFixtures {
         failureMessage = null,
     )
 
-    fun history() = InstallationHistory(
+    fun history() = InstallationAttempt(
         id = 1,
-        identity = identity,
-        applicationName = "Example",
+        storeAppPackageId = storeAppPackageId,
+        storeAppName = "Example",
         track = "internal",
         releaseName = "Version 42",
         versionCode = 42,
-        timestamp = Instant.EPOCH,
-        action = InstallAction.INSTALL,
-        result = InstallResult.COMPLETED,
-        errorCode = null,
-        safeDiagnostic = null,
+        occurredAt = Instant.EPOCH,
+        action = InstallationAction.INSTALL,
+        result = InstallationResult.COMPLETED,
+        error = null,
     )
 
     fun notification(
-        identity: AppIdentity = this.identity,
+        storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
         track: String = "internal",
         trackType: TrackType = TrackType.INTERNAL,
         versionCode: Long = 42,
-    ): NewBuildNotification {
-        val key = ReleaseKey(identity.accountId, identity.packageName, track, versionCode)
-        return NewBuildNotification(
+    ): StoreAppBuildNotification {
+        val key = StoreAppBuildId(storeAppPackageId.accountId, storeAppPackageId.packageName, track, versionCode)
+        return StoreAppBuildNotification(
             key = key,
-            identity = identity,
-            applicationName = "Example",
+            storeAppPackageId = storeAppPackageId,
+            storeAppName = "Example",
             accountLabel = "QA",
             track = track,
             trackType = trackType,
@@ -132,9 +135,24 @@ object TestFixtures {
         )
     }
 
-    fun installationRequest(
+    fun downloadedApkSet(
         downloadId: String = "download-id",
-        packageName: String = identity.packageName,
-        action: InstallAction = InstallAction.DOWNGRADE,
-    ) = InstallationRequest(downloadId, packageName, action)
+        packageName: String = storeAppPackageId.packageName,
+        versionCode: Long = 42,
+        installedVersionCode: Long? = 43,
+    ) = DownloadedApkSet(
+        id = downloadId,
+        storeAppPackageId = StoreAppPackageId(accountId, packageName),
+        storeAppName = "Example",
+        track = "internal",
+        versionCode = versionCode,
+        storedApkFileKeys = listOf(
+            StoredApkFileKey(
+                (StoredApkFileId.parse("00000000-0000-0000-0000-000000000001") as AppResult.Success).value,
+                StoredApkFileMetadata(accountId.value, packageName, versionCode, "digest"),
+            ),
+        ),
+        expectedCertificateSha256 = "digest",
+        installedVersionCode = installedVersionCode,
+    )
 }

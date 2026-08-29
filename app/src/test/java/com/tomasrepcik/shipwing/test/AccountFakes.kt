@@ -2,15 +2,15 @@ package com.tomasrepcik.shipwing.test
 
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AccountProfile
+import com.tomasrepcik.shipwing.core.model.Account
 import com.tomasrepcik.shipwing.feature.accounts.domain.model.AccountCredential
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
-import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleProfileRepository
+import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleAuthorizationRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeAccountRepository(
-    initial: AppResult<List<AccountProfile>> = AppResult.Success(listOf(TestFixtures.account())),
+    initial: AppResult<List<Account>> = AppResult.Success(listOf(TestFixtures.account())),
 ) : AccountRepository {
     val observed = MutableStateFlow(initial)
     var importResult: AppResult<AccountId> = AppResult.Success(TestFixtures.accountId)
@@ -21,8 +21,8 @@ class FakeAccountRepository(
     val renamed = mutableListOf<Pair<AccountId, String>>()
     val savedGoogleAccounts = mutableListOf<Pair<String, String>>()
 
-    override fun observeAccounts(): Flow<AppResult<List<AccountProfile>>> = observed
-    override suspend fun accounts(): AppResult<List<AccountProfile>> = observed.value
+    override fun observeAccounts(): Flow<AppResult<List<Account>>> = observed
+    override suspend fun accounts(): AppResult<List<Account>> = observed.value
 
     override suspend fun importServiceAccount(json: String): AppResult<AccountId> {
         importedServiceAccounts += json
@@ -42,17 +42,25 @@ class FakeAccountRepository(
     }
 
     override suspend fun disconnect(accountId: AccountId): AppResult<Unit> = AppResult.Success(Unit)
-    override suspend fun markSynced(accountId: AccountId): AppResult<Unit> = AppResult.Success(Unit)
-    override suspend fun remove(accountId: AccountId): AppResult<Unit> = AppResult.Success(Unit)
+    override suspend fun markRefreshed(accountId: AccountId): AppResult<Unit> = AppResult.Success(Unit)
 }
 
-class FakeGoogleProfileRepository(
-    var result: AppResult<String> = AppResult.Success("qa@example.com"),
-) : GoogleProfileRepository {
+class FakeGoogleAuthorizationRepository(
+    var emailResult: AppResult<String> = AppResult.Success("qa@example.com"),
+) : GoogleAuthorizationRepository {
+    var refreshedAccessTokenResult: AppResult<String> = AppResult.Success("refreshed-access-token")
     val accessTokens = mutableListOf<String>()
+    val refreshedEmails = mutableListOf<String>()
 
-    override suspend fun email(accessToken: String): AppResult<String> {
+    override suspend fun loadEmailAddress(accessToken: String): AppResult<String> {
         accessTokens += accessToken
-        return result
+        return emailResult
     }
+
+    override suspend fun refreshAccessToken(email: String): AppResult<String> {
+        refreshedEmails += email
+        return refreshedAccessTokenResult
+    }
+
+    override suspend fun revoke(email: String): AppResult<Unit> = AppResult.Success(Unit)
 }

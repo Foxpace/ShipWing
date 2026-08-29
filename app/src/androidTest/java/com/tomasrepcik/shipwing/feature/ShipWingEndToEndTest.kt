@@ -22,15 +22,15 @@ class ShipWingEndToEndTest {
     private val downloadsRobot by lazy { DownloadsRobot(compose) }
 
     @Test
-    fun givenAPopulatedCatalogWhenAUserSearchesAndOpensAResultThenTheSelectedIdentityIsEmitted() {
+    fun givenStoreAppsWhenAUserSearchesAndOpensAResultThenTheSelectedPackageIdIsEmitted() {
         // GIVEN
-        val state = ApplicationsScenarioState(
+        val applicationsScenarioState = ApplicationsScenarioState(
             applications = listOf(
-                AndroidTestFixtures.application("Example", "com.example.app"),
-                AndroidTestFixtures.application("Other", "dev.other.app"),
+                AndroidTestFixtures.storeAppPackage("Example", "com.example.app"),
+                AndroidTestFixtures.storeAppPackage("Other", "dev.other.app"),
             ),
         )
-        compose.setContent { ApplicationsScenario(state) }
+        compose.setContent { ApplicationsScenario(applicationsScenarioState) }
 
         // WHEN
         applicationsRobot
@@ -41,14 +41,16 @@ class ShipWingEndToEndTest {
             .openApplication("Example")
 
         // THEN
-        compose.runOnIdle { assertEquals(AndroidTestFixtures.identity(), state.selected) }
+        compose.runOnIdle {
+            assertEquals(AndroidTestFixtures.storeAppPackageId(), applicationsScenarioState.selected)
+        }
     }
 
     @Test
     fun givenADownloadedDowngradeWhenAUserConfirmsInstallationThenTheReusableRobotCompletesTheFlow() {
         // GIVEN
-        val state = DownloadsScenarioState()
-        compose.setContent { DownloadsScenario(state) }
+        val downloadsScenarioState = DownloadsScenarioState()
+        compose.setContent { DownloadsScenario(downloadsScenarioState) }
 
         // WHEN
         downloadsRobot
@@ -59,8 +61,8 @@ class ShipWingEndToEndTest {
 
         // THEN
         compose.runOnIdle {
-            assertNull(state.pendingId)
-            assertEquals(1, state.confirmations)
+            assertNull(downloadsScenarioState.pendingId)
+            assertEquals(1, downloadsScenarioState.confirmations)
         }
     }
 }

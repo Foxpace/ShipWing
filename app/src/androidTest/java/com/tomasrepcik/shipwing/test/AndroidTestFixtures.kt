@@ -1,23 +1,23 @@
 package com.tomasrepcik.shipwing.test
 
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.ApplicationSummary
-import com.tomasrepcik.shipwing.core.model.DownloadRecord
-import com.tomasrepcik.shipwing.core.model.DownloadState
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.StoreAppPackage
+import com.tomasrepcik.shipwing.core.model.ApkSetDownload
+import com.tomasrepcik.shipwing.core.model.ApkSetDownloadState
 import java.time.Instant
 
 object AndroidTestFixtures {
     val accountId = AccountId("account")
 
-    fun identity(packageName: String = "com.example.app") = AppIdentity(accountId, packageName)
+    fun storeAppPackageId(packageName: String = "com.example.app") = StoreAppPackageId(accountId, packageName)
 
-    fun application(
+    fun storeAppPackage(
         name: String = "Example",
         packageName: String = "com.example.app",
-    ) = ApplicationSummary(
-        identity = identity(packageName),
-        name = name,
+    ) = StoreAppPackage(
+        storeAppPackageId = storeAppPackageId(packageName),
+        displayName = name,
         accountLabel = "QA",
         isFavorite = false,
         installedVersionCode = 40,
@@ -25,13 +25,13 @@ object AndroidTestFixtures {
         lastUpdatedAt = Instant.EPOCH,
     )
 
-    fun download() = DownloadRecord(
+    fun download() = ApkSetDownload(
         id = "download-id",
-        identity = identity(),
-        applicationName = "Example",
+        storeAppPackageId = storeAppPackageId(),
+        storeAppName = "Example",
         track = "internal",
         versionCode = 42,
-        state = DownloadState.DOWNLOADED,
+        state = ApkSetDownloadState.DOWNLOADED,
         bytesDownloaded = 1_024,
         totalBytes = 1_024,
         expiresAt = null,

@@ -10,16 +10,16 @@ import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.common.DispatchersProvider
 import com.tomasrepcik.shipwing.core.database.ShipWingDatabase
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.InstallAction
-import com.tomasrepcik.shipwing.core.model.InstallResult
-import com.tomasrepcik.shipwing.core.model.NotificationPreferences
-import com.tomasrepcik.shipwing.core.model.NotificationOverride
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.InstallationAction
+import com.tomasrepcik.shipwing.core.model.InstallationResult
+import com.tomasrepcik.shipwing.core.model.TrackNotificationRules
+import com.tomasrepcik.shipwing.core.model.StoreAppNotificationRuleMode
 import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.feature.history.data.repository.RoomHistoryRepository
-import com.tomasrepcik.shipwing.feature.history.domain.repository.InstallationAttempt
+import com.tomasrepcik.shipwing.core.model.InstallationAttempt
 import com.tomasrepcik.shipwing.feature.settings.data.repository.RoomSettingsRepository
 import java.time.Clock
 import java.time.Instant
@@ -44,10 +44,10 @@ class RepositoryIntegrationTest {
         override val io = Dispatchers.Unconfined
         override val default = Dispatchers.Unconfined
     }
-    private val settingsSut by lazy { RoomSettingsRepository(database.preferenceDao(), dispatchers) }
+    private val settingsSut by lazy { RoomSettingsRepository(database.settingsDao(), dispatchers) }
     private val historySut by lazy {
         RoomHistoryRepository(
-            database.historyDao(),
+            database.installationAttemptDao(),
             dispatchers,
             Clock.fixed(Instant.parse("2026-08-12T10:00:00Z"), ZoneOffset.UTC),
         )
@@ -59,7 +59,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun givenDefaultSettingsWhenPersistedThenRepositoryRoundTripsGlobalPreferences() = runBlocking {
+    fun givenDefaultSettingsWhenPersistedThenRepositoryRoundTripsGlobalSettings() = runBlocking {
         // GIVEN
 
         // WHEN
@@ -67,38 +67,39 @@ class RepositoryIntegrationTest {
         settingsSut.setAllowCellularMetadata(false)
         settingsSut.setThemeMode(ThemeMode.DARK)
         settingsSut.setTrackNotifications(TrackType.PRODUCTION, NotificationStatus.ENABLED)
-        val result = settingsSut.settings()
+        val localSettingsResult = settingsSut.settings()
 
         // THEN
-        val settings = (result as AppResult.Success).value
-        assertTrue(settings.privacyLockEnabled)
-        assertFalse(settings.allowCellularMetadata)
-        assertEquals(ThemeMode.DARK, settings.themeMode)
-        assertEquals(NotificationStatus.ENABLED, settings.notifications.production)
+        val localSettings = (localSettingsResult as AppResult.Success).value
+        assertTrue(localSettings.privacyLockEnabled)
+        assertFalse(localSettings.allowCellularMetadata)
+        assertEquals(ThemeMode.DARK, localSettings.themeMode)
+        assertEquals(NotificationStatus.ENABLED, localSettings.trackNotificationRules.production)
     }
 
     @Test
     fun givenAnApplicationOverrideWhenRemovedThenRepositoryFallsBackToGlobalRules() = runBlocking {
         // GIVEN
-        val identity = AppIdentity(AccountId("account"), "com.example.app")
-        val override = NotificationPreferences(
+        val storeAppPackageId = StoreAppPackageId(AccountId("account"), "com.example.app")
+        val customTrackRules = TrackNotificationRules(
             internal = NotificationStatus.DISABLED,
             closed = NotificationStatus.DISABLED,
             open = NotificationStatus.DISABLED,
             production = NotificationStatus.ENABLED,
         )
-        settingsSut.setApplicationNotifications(identity, override)
-        val overridden = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
+        settingsSut.setStoreAppNotifications(storeAppPackageId, customTrackRules)
+        val overriddenResult = settingsSut.observeStoreAppNotifications(storeAppPackageId).first()
+        val overridden = (overriddenResult as AppResult.Success).value
 
         // WHEN
-        settingsSut.setApplicationNotifications(identity, null)
-        val inherited = (settingsSut.observeApplicationNotifications(identity).first() as AppResult.Success).value
+        settingsSut.setStoreAppNotifications(storeAppPackageId, null)
+        val inherited = (settingsSut.observeStoreAppNotifications(storeAppPackageId).first() as AppResult.Success).value
 
         // THEN
-        assertEquals(NotificationOverride.CUSTOM, overridden.override)
-        assertEquals(override, overridden.rules)
-        assertEquals(NotificationOverride.INHERIT_GLOBAL, inherited.override)
-        assertEquals(NotificationPreferences(), inherited.rules)
+        assertEquals(StoreAppNotificationRuleMode.CUSTOM, overridden.mode)
+        assertEquals(customTrackRules, overridden.trackRules)
+        assertEquals(StoreAppNotificationRuleMode.INHERIT_GLOBAL, inherited.mode)
+        assertEquals(TrackNotificationRules(), inherited.trackRules)
     }
 
     @Test
@@ -119,15 +120,16 @@ class RepositoryIntegrationTest {
     fun givenAnInstallationAttemptWhenRecordedThenRepositoriesStoreMappedHistoryAndSafeDiagnostics() =
         runBlocking {
             // GIVEN
-            val identity = AppIdentity(AccountId("account"), "com.example.app")
+            val storeAppPackageId = StoreAppPackageId(AccountId("account"), "com.example.app")
             val attempt = InstallationAttempt(
-                identity = identity,
-                applicationName = "Example",
+                storeAppPackageId = storeAppPackageId,
+                storeAppName = "Example",
                 track = "internal",
                 releaseName = "Version 42",
                 versionCode = 42,
-                action = InstallAction.UPDATE,
-                result = InstallResult.FAILED,
+                occurredAt = Instant.parse("2026-08-12T10:00:00Z"),
+                action = InstallationAction.UPDATE,
+                result = InstallationResult.FAILED,
                 error = AppError(
                     AppErrorCode.CONFLICT,
                     "certificate mismatch",
@@ -137,14 +139,14 @@ class RepositoryIntegrationTest {
 
             // WHEN
             historySut.record(attempt)
-            val result = historySut.observeHistory().first()
+            val localHistoryResult = historySut.observeHistory().first()
 
             // THEN
-            val entry = (result as AppResult.Success).value.single()
-            assertEquals(identity, entry.identity)
-            assertEquals(Instant.parse("2026-08-12T10:00:00Z"), entry.timestamp)
-            assertEquals(AppErrorCode.CONFLICT.name, entry.errorCode)
-            assertEquals("reason=signer", entry.safeDiagnostic)
+            val localInstallationAttempt = (localHistoryResult as AppResult.Success).value.single()
+            assertEquals(storeAppPackageId, localInstallationAttempt.storeAppPackageId)
+            assertEquals(Instant.parse("2026-08-12T10:00:00Z"), localInstallationAttempt.occurredAt)
+            assertEquals(AppErrorCode.CONFLICT, localInstallationAttempt.error?.code)
+            assertEquals("reason=signer", localInstallationAttempt.error?.diagnosticMessage)
         }
 
     companion object {

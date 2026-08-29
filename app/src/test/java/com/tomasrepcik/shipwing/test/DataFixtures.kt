@@ -1,38 +1,38 @@
 package com.tomasrepcik.shipwing.test
 
+import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.core.model.BuildState
-import com.tomasrepcik.shipwing.core.model.DownloadState
 import com.tomasrepcik.shipwing.core.model.TrackType
-import com.tomasrepcik.shipwing.core.security.model.ArtifactId
-import com.tomasrepcik.shipwing.core.security.model.ArtifactKey
-import com.tomasrepcik.shipwing.core.security.model.ArtifactMetadata
-import com.tomasrepcik.shipwing.feature.applications.data.local.ApplicationEntity
-import com.tomasrepcik.shipwing.feature.applications.data.local.ReleaseEntity
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileId
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileKey
+import com.tomasrepcik.shipwing.core.security.model.StoredApkFileMetadata
+import com.tomasrepcik.shipwing.feature.applications.data.local.StoreAppPackageEntity
+import com.tomasrepcik.shipwing.feature.applications.data.local.StoreAppBuildEntity
 import com.tomasrepcik.shipwing.feature.applications.data.remote.ApkTargetingDto
 import com.tomasrepcik.shipwing.feature.applications.data.remote.DeviceProfile
-import com.tomasrepcik.shipwing.feature.applications.data.remote.GeneratedApkDto
-import com.tomasrepcik.shipwing.feature.applications.data.remote.GeneratedAssetPackSliceDto
-import com.tomasrepcik.shipwing.feature.applications.data.remote.GeneratedApksForKeyDto
-import com.tomasrepcik.shipwing.feature.applications.data.remote.GeneratedApksResponse
-import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteApplication
-import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteCatalog
-import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteRelease
+import com.tomasrepcik.shipwing.feature.applications.data.remote.GooglePlayApkDto
+import com.tomasrepcik.shipwing.feature.applications.data.remote.GooglePlayApkSetDto
+import com.tomasrepcik.shipwing.feature.applications.data.remote.GooglePlayApksResponse
+import com.tomasrepcik.shipwing.feature.applications.data.remote.GooglePlayAssetPackSliceDto
+import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteStoreAppPackage
+import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteStoreApps
+import com.tomasrepcik.shipwing.feature.applications.data.remote.RemoteStoreAppBuild
 import com.tomasrepcik.shipwing.feature.applications.data.remote.SdkDto
 import com.tomasrepcik.shipwing.feature.applications.data.remote.SdkTargetingDto
 import com.tomasrepcik.shipwing.feature.applications.data.remote.SplitApkVariantDto
 import com.tomasrepcik.shipwing.feature.applications.data.remote.TargetingInfoDto
-import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadEntity
-import com.tomasrepcik.shipwing.feature.downloads.data.repository.ApkVerificationContext
-import com.tomasrepcik.shipwing.feature.downloads.data.repository.VerifiedApk
+import com.tomasrepcik.shipwing.feature.downloads.data.local.DownloadedApkSetEntity
+import com.tomasrepcik.shipwing.feature.downloads.data.repository.ApkMetadata
+import com.tomasrepcik.shipwing.feature.downloads.data.repository.ApkSetVerificationInput
 
 internal object DataFixtures {
     val accountId = TestFixtures.accountId.value
-    val packageName = TestFixtures.identity.packageName
+    val packageName = TestFixtures.storeAppPackageId.packageName
     const val track = "Internal"
     const val versionCode = 42L
-    const val artifactId = "00000000-0000-0000-0000-000000000001"
+    const val storedApkFileId = "00000000-0000-0000-0000-000000000001"
 
-    fun artifactMetadata() = ArtifactMetadata(accountId, packageName, versionCode, "digest")
+    fun storedApkFileMetadata() = StoredApkFileMetadata(accountId, packageName, versionCode, "digest")
 
     fun deviceProfile() = DeviceProfile(
         sdkVersion = 35,
@@ -40,34 +40,34 @@ internal object DataFixtures {
         densityDpi = 480,
     )
 
-    fun artifactKey(id: String = artifactId) = ArtifactKey(ArtifactId(id), artifactMetadata())
+    fun storedApkFileKey(id: String = storedApkFileId): StoredApkFileKey {
+        val storedApkFileIdResult = StoredApkFileId.parse(id) as AppResult.Success
+        return StoredApkFileKey(storedApkFileIdResult.value, storedApkFileMetadata())
+    }
 
-    fun downloadEntity(
-        artifactManifest: String? = null,
-        expectedDigest: String? = "digest",
-    ) = DownloadEntity(
-        id = "download",
+    fun downloadedApkSetEntity(
+        storedApkFileIdsJson: String = "[]",
+        expectedCertificateSha256: String? = "digest",
+    ) = DownloadedApkSetEntity(
+        downloadId = "download",
         accountId = accountId,
         packageName = packageName,
-        applicationName = "Example",
+        storeAppName = "Example",
         track = track,
         versionCode = versionCode,
-        state = DownloadState.DOWNLOADED.name,
-        bytesDownloaded = 100,
-        totalBytes = 100,
-        artifactManifest = artifactManifest,
-        expectedDigest = expectedDigest,
+        storedBytes = 100,
+        storedApkFileIdsJson = storedApkFileIdsJson,
+        expectedCertificateSha256 = expectedCertificateSha256,
         lastUsedAtEpochMillis = 0,
-        failureMessage = null,
     )
 
-    fun verifiedApk(
+    fun apkMetadata(
         packageName: String = this.packageName,
         versionCode: Long = this.versionCode,
         minSdk: Int = 21,
         splitName: String? = null,
         requiredSplits: Set<String> = emptySet(),
-    ) = VerifiedApk(
+    ) = ApkMetadata(
         packageName = packageName,
         versionCode = versionCode,
         minSdk = minSdk,
@@ -75,23 +75,23 @@ internal object DataFixtures {
         requiredSplits = requiredSplits,
         isFeatureSplit = false,
         configForSplit = null,
-        signerDigests = emptySet(),
-        lineageDigests = emptySet(),
+        signingCertificateDigests = emptySet(),
+        signingLineageDigests = emptySet(),
     )
 
-    fun verificationContext(apks: List<VerifiedApk>) = ApkVerificationContext(
-        download = downloadEntity(),
-        apks = apks,
-        sdkVersion = 35,
+    fun verificationInput(apks: List<ApkMetadata>) = ApkSetVerificationInput(
+        expectedApkSet = TestFixtures.downloadedApkSet(),
+        inspectedApks = apks,
+        deviceSdkVersion = 35,
         deviceAbis = setOf("arm64-v8a"),
     )
 
-    fun remoteCatalog() = RemoteCatalog(
-        applications = listOf(RemoteApplication(packageName, "Example")),
-        releases = listOf(remoteRelease()),
+    fun remoteStoreApps() = RemoteStoreApps(
+        storeAppPackages = listOf(RemoteStoreAppPackage(packageName, "Example")),
+        storeAppBuilds = listOf(remoteRelease()),
     )
 
-    fun remoteRelease() = RemoteRelease(
+    fun remoteRelease() = RemoteStoreAppBuild(
         packageName = packageName,
         track = track,
         trackType = TrackType.INTERNAL,
@@ -101,24 +101,24 @@ internal object DataFixtures {
         releaseNotes = "Notes",
     )
 
-    fun applicationEntity(
+    fun storeAppPackageEntity(
         favorite: Boolean = false,
         latestVersionCode: Long? = versionCode,
-    ) = ApplicationEntity(
+    ) = StoreAppPackageEntity(
         accountId = accountId,
         packageName = packageName,
-        displayName = "Example",
+        storeAppName = "Example",
         isFavorite = favorite,
         installedVersionCode = null,
         latestVersionCode = latestVersionCode,
         lastUpdatedAtEpochMillis = 0,
-        baselineEstablished = true,
+        hasNotificationBaseline = true,
     )
 
-    fun releaseEntity(
+    fun storeAppBuildEntity(
         discoveredAt: Long = 0,
         certificate: String? = null,
-    ) = ReleaseEntity(
+    ) = StoreAppBuildEntity(
         accountId = accountId,
         packageName = packageName,
         track = track,
@@ -126,39 +126,39 @@ internal object DataFixtures {
         releaseName = "42",
         versionCode = versionCode,
         lifecycleStatus = "serving",
-        compatibilityState = BuildState.AVAILABLE.name,
-        compatibilityExplanation = null,
+        buildState = BuildState.AVAILABLE.name,
+        stateExplanation = null,
         releaseNotes = "Notes",
         downloadSizeBytes = null,
-        artifactManifest = null,
+        apkDownloadUrlsJson = null,
         discoveredAtEpochMillis = discoveredAt,
-        certificateSha256Hash = certificate,
+        expectedCertificateSha256 = certificate,
     )
 
-    fun generatedApk(
+    fun googlePlayApk(
         downloadId: String,
         variant: Int? = null,
         module: String? = "base",
-    ) = GeneratedApkDto(downloadId = downloadId, moduleName = module, variantId = variant)
+    ) = GooglePlayApkDto(downloadId = downloadId, moduleName = module, variantId = variant)
 
-    fun generatedVariant(number: Int, minimumSdk: Int) = SplitApkVariantDto(
+    fun googlePlayVariant(number: Int, minimumSdk: Int) = SplitApkVariantDto(
         targeting = ApkTargetingDto(sdkVersionTargeting = SdkTargetingDto(listOf(SdkDto(minimumSdk)))),
         variantNumber = number,
     )
 
-    fun generatedResponse(
-        splits: List<GeneratedApkDto> = emptyList(),
-        universal: GeneratedApkDto? = null,
-        assetSlices: List<GeneratedAssetPackSliceDto> = emptyList(),
+    fun googlePlayApksResponse(
+        splitApks: List<GooglePlayApkDto> = emptyList(),
+        universalApk: GooglePlayApkDto? = null,
+        assetPackSlices: List<GooglePlayAssetPackSliceDto> = emptyList(),
         variants: List<SplitApkVariantDto> = emptyList(),
         certificate: String? = null,
-    ) = GeneratedApksResponse(
-        generatedApksPerSigningKey = listOf(
-            GeneratedApksForKeyDto(
+    ) = GooglePlayApksResponse(
+        apkSetsBySigningKey = listOf(
+            GooglePlayApkSetDto(
                 certificateSha256Hash = certificate,
-                generatedSplitApks = splits,
-                generatedUniversalApk = universal,
-                generatedAssetPackSlices = assetSlices,
+                splitApks = splitApks,
+                universalApk = universalApk,
+                assetPackSlices = assetPackSlices,
                 targetingInfo = TargetingInfoDto(variants),
             ),
         ),

@@ -6,8 +6,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingTheme
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.ApplicationSummary
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.StoreAppPackage
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsAction
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsScreen
 import com.tomasrepcik.shipwing.feature.applications.presentation.applications.ApplicationsUiState
@@ -15,19 +15,25 @@ import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.Downloa
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsScreen
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsUiState
 
-class ApplicationsScenarioState(applications: List<ApplicationSummary>) {
-    var uiState by mutableStateOf(ApplicationsUiState(applications = applications))
+class ApplicationsScenarioState(applications: List<StoreAppPackage>) {
+    var uiState by mutableStateOf(
+        ApplicationsUiState(
+            isLoading = false,
+            applications = applications,
+        ),
+    )
         private set
-    var selected: AppIdentity? = null
+    var selected: StoreAppPackageId? = null
         private set
 
     fun onAction(action: ApplicationsAction) {
         when (action) {
-            is ApplicationsAction.QueryChanged -> uiState = uiState.copy(query = action.value)
-            is ApplicationsAction.ApplicationClicked -> selected = action.identity
-            ApplicationsAction.Started,
+            is ApplicationsAction.QueryChanged -> uiState = uiState.copy(query = action.query)
+            is ApplicationsAction.ApplicationClicked -> selected = action.storeAppPackageId
+            ApplicationsAction.ScreenOpened,
+            ApplicationsAction.RetryClicked,
+            ApplicationsAction.NoticeShown,
             ApplicationsAction.RefreshClicked,
-            ApplicationsAction.AddAccountClicked,
             ApplicationsAction.AddManualPackageClicked,
             ApplicationsAction.ManualPackageConfirmed,
             ApplicationsAction.ManualPackageCancelled,
@@ -60,13 +66,16 @@ class DownloadsScenarioState {
 
     fun onAction(action: DownloadsAction) {
         when (action) {
-            is DownloadsAction.InstallClicked -> pendingId = action.id
+            is DownloadsAction.InstallClicked -> pendingId = action.downloadId
             DownloadsAction.DowngradeConfirmed -> {
                 pendingId = null
                 confirmations += 1
             }
             DownloadsAction.DowngradeCancelled -> pendingId = null
-            DownloadsAction.Started,
+            DownloadsAction.ScreenOpened,
+            DownloadsAction.RetryClicked,
+            DownloadsAction.NoticeShown,
+            is DownloadsAction.CancelClicked,
             is DownloadsAction.DeleteClicked,
             -> Unit
         }
@@ -78,6 +87,7 @@ fun DownloadsScenario(state: DownloadsScenarioState) {
     ShipWingTheme {
         DownloadsScreen(
             state = DownloadsUiState(
+                isLoading = false,
                 downloads = listOf(AndroidTestFixtures.download()),
                 pendingDowngradeId = state.pendingId,
             ),

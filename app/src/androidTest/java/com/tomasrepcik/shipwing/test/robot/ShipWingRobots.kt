@@ -28,7 +28,6 @@ class ApplicationsRobot(private val compose: ComposeContentTestRule) {
 
     fun assertTopBarActionsVisible() = apply {
         compose.onNodeWithContentDescription("Enter package name").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Add account").assertIsDisplayed()
     }
 }
 
