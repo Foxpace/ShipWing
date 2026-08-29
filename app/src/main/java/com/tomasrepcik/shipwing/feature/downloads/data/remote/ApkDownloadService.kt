@@ -6,7 +6,7 @@ import retrofit2.http.Header
 import retrofit2.http.Streaming
 import retrofit2.http.Url
 
-interface ArtifactDownloadService {
+interface ApkDownloadService {
     @Streaming
     @GET
     suspend fun download(
