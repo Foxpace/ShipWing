@@ -8,38 +8,37 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface PreferenceDao {
-    @Query("SELECT * FROM preferences")
-    fun observeAll(): Flow<List<PreferenceEntity>>
+interface ShipWingSettingsDao {
+    @Query("SELECT * FROM shipwing_settings")
+    fun observeAll(): Flow<List<ShipWingSettingEntity>>
 
-    @Query("SELECT * FROM preferences")
-    suspend fun all(): List<PreferenceEntity>
+    @Query("SELECT * FROM shipwing_settings")
+    suspend fun all(): List<ShipWingSettingEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(preference: PreferenceEntity)
+    suspend fun upsert(setting: ShipWingSettingEntity)
 
-    @Query("DELETE FROM preferences WHERE `key` = :key")
+    @Query("DELETE FROM shipwing_settings WHERE `key` = :key")
     suspend fun delete(key: String)
 
-    @Query("SELECT value FROM preferences WHERE `key` = :key")
+    @Query("SELECT value FROM shipwing_settings WHERE `key` = :key")
     suspend fun value(key: String): String?
 
     @Transaction
     suspend fun consume(key: String): String? {
-        val value = value(key)
+        val localSettingValue = value(key)
         delete(key)
-        return value
+        return localSettingValue
     }
 
     @Query(
         """
-        DELETE FROM preferences
+        DELETE FROM shipwing_settings
         WHERE `key` LIKE 'application_notifications:' || :accountId || '|%'
-        OR `key` LIKE 'notification_sent:' || :accountId || '|%'
         """,
     )
     suspend fun deleteForAccount(accountId: String)
 
-    @Query("DELETE FROM preferences")
+    @Query("DELETE FROM shipwing_settings")
     suspend fun deleteAll()
 }

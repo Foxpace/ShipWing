@@ -1,11 +1,10 @@
 package com.tomasrepcik.shipwing.test
 
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.core.model.AppSettings
-import com.tomasrepcik.shipwing.core.model.ApplicationNotificationPreferences
-import com.tomasrepcik.shipwing.core.model.NotificationPreferences
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.ShipWingSettings
+import com.tomasrepcik.shipwing.core.model.StoreAppNotificationRules
+import com.tomasrepcik.shipwing.core.model.TrackNotificationRules
 import com.tomasrepcik.shipwing.core.model.NotificationStatus
 import com.tomasrepcik.shipwing.core.model.ThemeMode
 import com.tomasrepcik.shipwing.core.model.TrackType
@@ -15,34 +14,42 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeSettingsRepository(
-    initialSettings: AppResult<AppSettings> = AppResult.Success(AppSettings()),
-    initialNotifications: AppResult<ApplicationNotificationPreferences> =
-        AppResult.Success(ApplicationNotificationPreferences()),
+    initialSettings: AppResult<ShipWingSettings> = AppResult.Success(ShipWingSettings()),
+    initialNotifications: AppResult<StoreAppNotificationRules> =
+        AppResult.Success(StoreAppNotificationRules()),
 ) : SettingsRepository {
     val settingsState = MutableStateFlow(initialSettings)
-    val notifications = MutableStateFlow(initialNotifications)
+    val storeAppNotificationRules = MutableStateFlow(initialNotifications)
     var backgroundedResult: AppResult<Long?> = AppResult.Success(null)
-    var saveNotificationsResult: AppResult<Unit> = AppResult.Success(Unit)
-    val savedNotifications = mutableListOf<NotificationPreferences?>()
-    val observedNotificationIdentities = mutableListOf<AppIdentity>()
+    var setPrivacyLockResult: AppResult<Unit> = AppResult.Success(Unit)
+    var recordBackgroundedResult: AppResult<Unit> = AppResult.Success(Unit)
+    var saveStoreAppNotificationsResult: AppResult<Unit> = AppResult.Success(Unit)
+    val savedTrackRules = mutableListOf<TrackNotificationRules?>()
+    val observedStoreAppPackageIds = mutableListOf<StoreAppPackageId>()
     var consumeBackgroundedCalls = 0
         private set
     var recordedBackgroundedAt: Long? = null
         private set
+    var observeSettingsCalls = 0
+        private set
 
-    override fun observeSettings(): Flow<AppResult<AppSettings>> = settingsState
-
-    override fun observeApplicationNotifications(
-        identity: AppIdentity,
-    ): Flow<AppResult<ApplicationNotificationPreferences>> {
-        observedNotificationIdentities += identity
-        return notifications
+    override fun observeSettings(): Flow<AppResult<ShipWingSettings>> {
+        observeSettingsCalls += 1
+        return settingsState
     }
 
-    override suspend fun settings(): AppResult<AppSettings> = settingsState.value
+    override fun observeStoreAppNotifications(
+        storeAppPackageId: StoreAppPackageId,
+    ): Flow<AppResult<StoreAppNotificationRules>> {
+        observedStoreAppPackageIds += storeAppPackageId
+        return storeAppNotificationRules
+    }
 
-    override suspend fun setPrivacyLock(enabled: Boolean): AppResult<Unit> = updateSettings { current ->
-        current.copy(privacyLockEnabled = enabled)
+    override suspend fun settings(): AppResult<ShipWingSettings> = settingsState.value
+
+    override suspend fun setPrivacyLock(enabled: Boolean): AppResult<Unit> {
+        if (setPrivacyLockResult is AppResult.Failure) return setPrivacyLockResult
+        return updateSettings { current -> current.copy(privacyLockEnabled = enabled) }
     }
 
     override suspend fun setAllowCellularMetadata(enabled: Boolean): AppResult<Unit> = updateSettings { current ->
@@ -55,46 +62,49 @@ class FakeSettingsRepository(
 
     override suspend fun consumePrivacyBackgroundedAt(): AppResult<Long?> {
         consumeBackgroundedCalls += 1
-        return backgroundedResult
+        val result = backgroundedResult
+        if (result is AppResult.Success) backgroundedResult = AppResult.Success(null)
+        return result
     }
 
     override suspend fun setPrivacyBackgroundedAt(epochMillis: Long): AppResult<Unit> {
+        if (recordBackgroundedResult is AppResult.Failure) return recordBackgroundedResult
         recordedBackgroundedAt = epochMillis
+        backgroundedResult = AppResult.Success(epochMillis)
         return AppResult.Success(Unit)
     }
 
     override suspend fun setTrackNotifications(trackType: TrackType, status: NotificationStatus): AppResult<Unit> =
         updateSettings { current ->
-            val notifications = current.notifications.withStatus(trackType, status)
-            current.copy(notifications = notifications)
+            val updatedTrackRules = current.trackNotificationRules.copyWithStatus(trackType, status)
+            current.copy(trackNotificationRules = updatedTrackRules)
         }
 
-    override suspend fun setApplicationNotifications(
-        identity: AppIdentity,
-        preferences: NotificationPreferences?,
+    override suspend fun setStoreAppNotifications(
+        storeAppPackageId: StoreAppPackageId,
+        trackRules: TrackNotificationRules?,
     ): AppResult<Unit> {
-        savedNotifications += preferences
-        return saveNotificationsResult
+        savedTrackRules += trackRules
+        return saveStoreAppNotificationsResult
     }
 
-    override suspend fun deleteForAccount(accountId: AccountId) = AppResult.Success(Unit)
 
-    private fun updateSettings(transform: (AppSettings) -> AppSettings): AppResult<Unit> {
-        val current = settingsState.value
-        if (current is AppResult.Failure) return current
-        settingsState.value = AppResult.Success(transform((current as AppResult.Success).value))
+    private fun updateSettings(transform: (ShipWingSettings) -> ShipWingSettings): AppResult<Unit> {
+        val currentSettingsResult = settingsState.value
+        if (currentSettingsResult is AppResult.Failure) return currentSettingsResult
+        settingsState.value = AppResult.Success(transform((currentSettingsResult as AppResult.Success).value))
         return AppResult.Success(Unit)
     }
 }
 
 class FakeSecureDataEraser(
-    var result: AppResult<Unit> = AppResult.Success(Unit),
+    var eraseResult: AppResult<Unit> = AppResult.Success(Unit),
 ) : SecureDataEraser {
     var eraseCalls = 0
         private set
 
     override suspend fun eraseAll(): AppResult<Unit> {
         eraseCalls += 1
-        return result
+        return eraseResult
     }
 }
