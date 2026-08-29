@@ -3,13 +3,13 @@ package com.tomasrepcik.shipwing.feature.applications.presentation.build
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tomasrepcik.shipwing.R
+import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
-import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.core.model.AccountId
-import com.tomasrepcik.shipwing.core.model.AppIdentity
-import com.tomasrepcik.shipwing.feature.applications.domain.repository.CatalogRepository
+import com.tomasrepcik.shipwing.core.model.StoreAppPackageId
+import com.tomasrepcik.shipwing.core.model.StoreAppBuild
+import com.tomasrepcik.shipwing.feature.applications.domain.repository.StoreAppRepository
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -22,109 +22,163 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class BuildDetailsViewModel(
-    private val catalog: CatalogRepository,
-    private val downloads: DownloadRepository,
+    private val storeAppRepository: StoreAppRepository,
+    private val downloadRepository: DownloadRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val identity = AppIdentity(
+    private val storeAppPackageId = StoreAppPackageId(
         AccountId(checkNotNull(savedStateHandle[ACCOUNT_ID_ARG])),
         checkNotNull(savedStateHandle[PACKAGE_ARG]),
     )
-    private val versionCode = checkNotNull(savedStateHandle.get<String>(VERSION_ARG)).toLong()
+    private val requestedVersionCode = checkNotNull(savedStateHandle.get<String>(VERSION_ARG)).toLong()
     private val _state = MutableStateFlow(BuildDetailsUiState())
     val state: StateFlow<BuildDetailsUiState> = _state.asStateFlow()
     private val _effects = Channel<BuildDetailsEffect>(Channel.BUFFERED)
     val effects: Flow<BuildDetailsEffect> = _effects.receiveAsFlow()
-    private var loadJob: Job? = null
+    private var buildLoadJob: Job? = null
 
     fun onAction(action: BuildDetailsAction) {
         when (action) {
-            BuildDetailsAction.Started -> load()
+            BuildDetailsAction.ScreenOpened -> loadRequestedBuild()
+            BuildDetailsAction.RetryClicked -> retryBuildLoad()
             BuildDetailsAction.BackClicked -> sendEffect(BuildDetailsEffect.NavigateBack)
-            BuildDetailsAction.DownloadClicked -> requestDownload(cellularApproved = false)
-            BuildDetailsAction.CellularDownloadConfirmed -> requestDownload(cellularApproved = true)
-            BuildDetailsAction.CellularDownloadCancelled -> _state.update { state ->
-                state.copy(showCellularConfirmation = false)
+            BuildDetailsAction.DownloadClicked -> downloadBuild(isCellularDownloadApproved = false)
+            BuildDetailsAction.CellularDownloadConfirmed -> downloadBuild(isCellularDownloadApproved = true)
+            BuildDetailsAction.CellularDownloadCancelled -> _state.update { currentState ->
+                currentState.copy(showCellularConfirmation = false)
             }
         }
     }
 
-    private fun load() {
-        if (loadJob != null || !_state.value.isLoading || _state.value.build != null) return
-        loadJob = viewModelScope.launch {
-            when (val cached = catalog.lookupVersion(identity, versionCode)) {
-                is AppResult.Success -> {
-                    val build = cached.value
-                    if (build == null) {
-                        _state.update { state ->
-                            state.copy(isLoading = false, userMessage = uiText(R.string.build_unavailable_title))
-                        }
-                    } else if (build.artifactUrls.isEmpty()) {
-                        resolveArtifacts()
-                    } else {
-                        _state.update { state -> state.copy(isLoading = false, build = build) }
-                    }
-                }
-                is AppResult.Failure -> showError(cached)
+    private fun loadRequestedBuild() {
+        if (buildLoadJob?.isActive == true || !_state.value.isLoading) return
+        buildLoadJob = viewModelScope.launch {
+            loadStoreAppBuild()
+        }
+    }
+
+    private suspend fun loadStoreAppBuild() {
+        val currentBuild = _state.value.build
+        if (currentBuild != null && currentBuild.apkDownloadUrls.isEmpty()) {
+            loadDownloadableApkSet()
+            return
+        }
+
+        when (
+            val localBuildLookupResult = storeAppRepository.lookupStoreAppBuild(
+                storeAppPackageId,
+                requestedVersionCode,
+            )
+        ) {
+            is AppResult.Success -> showLocalBuild(localBuildLookupResult.value)
+            is AppResult.Failure -> showBuildError(localBuildLookupResult)
+        }
+    }
+
+    private suspend fun showLocalBuild(localStoreAppBuild: StoreAppBuild?) {
+        when {
+            localStoreAppBuild == null -> _state.update { currentState ->
+                currentState.copy(
+                    isLoading = false,
+                    error = AppError(
+                        code = AppErrorCode.NOT_FOUND,
+                        diagnosticMessage = "Requested build is unavailable",
+                    ),
+                )
+            }
+            localStoreAppBuild.apkDownloadUrls.isEmpty() -> loadDownloadableApkSet()
+            else -> _state.update { currentState ->
+                currentState.copy(isLoading = false, build = localStoreAppBuild, error = null)
             }
         }
     }
 
-    private suspend fun resolveArtifacts() {
-        when (val result = catalog.resolveArtifacts(identity, versionCode)) {
-            is AppResult.Success -> _state.update { state -> state.copy(isLoading = false, build = result.value) }
+    private fun retryBuildLoad() {
+        buildLoadJob?.cancel()
+        buildLoadJob = null
+
+        _state.update { currentState ->
+            currentState.copy(isLoading = true, error = null)
+        }
+
+        loadRequestedBuild()
+    }
+
+    private suspend fun loadDownloadableApkSet() {
+        when (
+            val downloadableApkSetResult = storeAppRepository.resolveDownloadableApkSet(
+                storeAppPackageId,
+                requestedVersionCode,
+            )
+        ) {
+            is AppResult.Success -> _state.update { currentState ->
+                currentState.copy(isLoading = false, build = downloadableApkSetResult.value, error = null)
+            }
             is AppResult.Failure -> {
-                val persisted = catalog.lookupVersion(identity, versionCode)
-                if (persisted is AppResult.Success && persisted.value != null) {
-                    _state.update { state ->
-                        state.copy(
+                val localBuildLookupResult = storeAppRepository.lookupStoreAppBuild(
+                    storeAppPackageId,
+                    requestedVersionCode,
+                )
+
+                if (localBuildLookupResult is AppResult.Success && localBuildLookupResult.value != null) {
+                    _state.update { currentState ->
+                        currentState.copy(
                             isLoading = false,
-                            build = persisted.value,
-                            error = result.error,
-                            userMessage = null,
+                            build = localBuildLookupResult.value,
+                            error = downloadableApkSetResult.error,
                         )
                     }
                 } else {
-                    showError(result)
+                    showBuildError(downloadableApkSetResult)
                 }
             }
         }
     }
 
-    private fun requestDownload(cellularApproved: Boolean) {
-        val build = _state.value.build ?: return
+    private fun downloadBuild(isCellularDownloadApproved: Boolean) {
+        val buildToDownload = _state.value.build ?: return
+        if (buildToDownload.apkDownloadUrls.isEmpty()) {
+            retryBuildLoad()
+            return
+        }
         if (_state.value.isDownloading) return
+
         viewModelScope.launch {
-            _state.update { state -> state.copy(isDownloading = true, showCellularConfirmation = false) }
-            handleDownloadResult(downloads.enqueueBuildDownload(build, cellularApproved))
-        }
-    }
-
-    private suspend fun handleDownloadResult(result: AppResult<String>) {
-        when (result) {
-            is AppResult.Success -> {
-                _state.update { state -> state.copy(isDownloading = false) }
-                _effects.send(BuildDetailsEffect.NavigateToDownloads)
+            _state.update { currentState ->
+                currentState.copy(isDownloading = true, showCellularConfirmation = false)
             }
-            is AppResult.Failure -> updateDownloadFailure(result)
-        }
-    }
 
-    private fun updateDownloadFailure(result: AppResult.Failure) {
-        val cellular = result.error.context["cellularApprovalRequired"] == "true"
-        _state.update { state ->
-            state.copy(
-                isDownloading = false,
-                showCellularConfirmation = cellular,
-                error = if (cellular) null else result.error,
-                userMessage = if (cellular) null else result.error.userMessage(),
+            handleDownloadResult(
+                downloadRepository.downloadBuild(buildToDownload, isCellularDownloadApproved),
             )
         }
     }
 
-    private fun showError(result: AppResult.Failure) {
-        _state.update { state ->
-            state.copy(isLoading = false, error = result.error, userMessage = result.error.userMessage())
+    private suspend fun handleDownloadResult(downloadResult: AppResult<String>) {
+        when (downloadResult) {
+            is AppResult.Success -> {
+                _state.update { currentState -> currentState.copy(isDownloading = false, error = null) }
+
+                _effects.send(BuildDetailsEffect.NavigateToDownloads)
+            }
+            is AppResult.Failure -> showDownloadFailure(downloadResult)
+        }
+    }
+
+    private fun showDownloadFailure(downloadFailure: AppResult.Failure) {
+        val requiresCellularConfirmation = downloadFailure.error.context["cellularApprovalRequired"] == "true"
+        _state.update { currentState ->
+            currentState.copy(
+                isDownloading = false,
+                showCellularConfirmation = requiresCellularConfirmation,
+                error = if (requiresCellularConfirmation) null else downloadFailure.error,
+            )
+        }
+    }
+
+    private fun showBuildError(buildFailure: AppResult.Failure) {
+        _state.update { currentState ->
+            currentState.copy(isLoading = false, error = buildFailure.error)
         }
     }
 

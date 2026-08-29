@@ -7,7 +7,7 @@ import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDetailsAction
 import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDetailsEffect
 import com.tomasrepcik.shipwing.feature.applications.presentation.build.BuildDetailsViewModel
-import com.tomasrepcik.shipwing.test.FakeCatalogRepository
+import com.tomasrepcik.shipwing.test.FakeStoreAppRepository
 import com.tomasrepcik.shipwing.test.FakeDownloadRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import com.tomasrepcik.shipwing.test.TestFixtures
@@ -27,43 +27,62 @@ class BuildDetailsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val catalog = FakeCatalogRepository()
+    private val storeApps = FakeStoreAppRepository()
     private val downloads = FakeDownloadRepository()
     private val sut = BuildDetailsViewModel(
-        catalog,
+        storeApps,
         downloads,
         SavedStateHandle(
             mapOf(
                 BuildDetailsViewModel.ACCOUNT_ID_ARG to TestFixtures.accountId.value,
-                BuildDetailsViewModel.PACKAGE_ARG to TestFixtures.identity.packageName,
+                BuildDetailsViewModel.PACKAGE_ARG to TestFixtures.storeAppPackageId.packageName,
                 BuildDetailsViewModel.VERSION_ARG to "42",
             ),
         ),
     )
 
     @Test
-    fun `Given a cached build with artifacts when started twice then the SUT loads it only once`() =
+    fun `Given a build with a downloadable APK set when started twice then the SUT loads it only once`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
 
             // WHEN
-            sut.onAction(BuildDetailsAction.Started)
-            sut.onAction(BuildDetailsAction.Started)
+            sut.onAction(BuildDetailsAction.ScreenOpened)
+            sut.onAction(BuildDetailsAction.ScreenOpened)
             advanceUntilIdle()
 
             // THEN
             assertFalse(sut.state.value.isLoading)
             assertEquals(TestFixtures.build(), sut.state.value.build)
-            assertEquals(listOf(42L), catalog.lookups)
+            assertEquals(listOf(42L), storeApps.lookups)
+        }
+
+    @Test
+    fun `Given a failed build load when retry is clicked then the SUT renders the recovered build`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            storeApps.lookupResult = AppResult.Failure(AppError(AppErrorCode.NETWORK, "offline"))
+            sut.onAction(BuildDetailsAction.ScreenOpened)
+            advanceUntilIdle()
+            storeApps.lookupResult = AppResult.Success(TestFixtures.build())
+
+            // WHEN
+            sut.onAction(BuildDetailsAction.RetryClicked)
+            advanceUntilIdle()
+
+            // THEN
+            assertFalse(sut.state.value.isLoading)
+            assertEquals(TestFixtures.build(), sut.state.value.build)
+            assertEquals(null, sut.state.value.error)
         }
 
     @Test
     fun `Given cellular approval is required when download is requested then the SUT asks for confirmation`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            sut.onAction(BuildDetailsAction.Started)
+            sut.onAction(BuildDetailsAction.ScreenOpened)
             advanceUntilIdle()
-            downloads.enqueueBuildDownloadResult = AppResult.Failure(
+            downloads.downloadBuildResult = AppResult.Failure(
                 AppError(
                     AppErrorCode.NETWORK,
                     "approval",
@@ -84,7 +103,7 @@ class BuildDetailsViewModelTest {
     fun `Given cellular confirmation when the retry succeeds then the SUT navigates to downloads`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            sut.onAction(BuildDetailsAction.Started)
+            sut.onAction(BuildDetailsAction.ScreenOpened)
             advanceUntilIdle()
             val effect = async { sut.effects.first() }
 

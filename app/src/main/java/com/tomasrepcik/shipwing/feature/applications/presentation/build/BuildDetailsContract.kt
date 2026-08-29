@@ -1,20 +1,19 @@
 package com.tomasrepcik.shipwing.feature.applications.presentation.build
 
 import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.UiText
-import com.tomasrepcik.shipwing.core.model.ReleaseBuild
+import com.tomasrepcik.shipwing.core.model.StoreAppBuild
 
 data class BuildDetailsUiState(
     val isLoading: Boolean = true,
     val isDownloading: Boolean = false,
-    val build: ReleaseBuild? = null,
+    val build: StoreAppBuild? = null,
     val showCellularConfirmation: Boolean = false,
     val error: AppError? = null,
-    val userMessage: UiText? = null,
 )
 
 sealed interface BuildDetailsAction {
-    data object Started : BuildDetailsAction
+    data object ScreenOpened : BuildDetailsAction
+    data object RetryClicked : BuildDetailsAction
     data object BackClicked : BuildDetailsAction
     data object DownloadClicked : BuildDetailsAction
     data object CellularDownloadConfirmed : BuildDetailsAction
@@ -24,5 +23,4 @@ sealed interface BuildDetailsAction {
 sealed interface BuildDetailsEffect {
     data object NavigateBack : BuildDetailsEffect
     data object NavigateToDownloads : BuildDetailsEffect
-    data class ShowMessage(val message: UiText) : BuildDetailsEffect
 }
