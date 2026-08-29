@@ -9,7 +9,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun HistoryRoute() {
     val viewModel: HistoryViewModel = koinViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) { viewModel.onAction(HistoryAction.Started) }
-    HistoryScreen(state)
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.onAction(HistoryAction.ScreenOpened) }
+    HistoryScreen(uiState, viewModel::onAction)
 }

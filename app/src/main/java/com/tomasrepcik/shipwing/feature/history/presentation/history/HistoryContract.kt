@@ -1,18 +1,15 @@
 package com.tomasrepcik.shipwing.feature.history.presentation.history
 
 import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.UiText
-import com.tomasrepcik.shipwing.core.model.InstallationHistory
+import com.tomasrepcik.shipwing.core.model.InstallationAttempt
 
 data class HistoryUiState(
     val isLoading: Boolean = true,
-    val entries: List<InstallationHistory> = emptyList(),
+    val entries: List<InstallationAttempt> = emptyList(),
     val error: AppError? = null,
-    val userMessage: UiText? = null,
 )
 
 sealed interface HistoryAction {
-    data object Started : HistoryAction
+    data object ScreenOpened : HistoryAction
+    data object RetryClicked : HistoryAction
 }
-
-sealed interface HistoryEffect

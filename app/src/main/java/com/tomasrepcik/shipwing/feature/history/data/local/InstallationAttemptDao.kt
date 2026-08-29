@@ -3,15 +3,16 @@ package com.tomasrepcik.shipwing.feature.history.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface HistoryDao {
+interface InstallationAttemptDao {
     @Query("SELECT * FROM installation_history ORDER BY timestampEpochMillis DESC LIMIT 100")
-    fun observeRecent(): Flow<List<HistoryEntity>>
+    fun observeRecent(): Flow<List<InstallationAttemptEntity>>
 
     @Insert
-    suspend fun insert(entry: HistoryEntity)
+    suspend fun insert(entry: InstallationAttemptEntity)
 
     @Query("DELETE FROM installation_history WHERE timestampEpochMillis < :cutoffEpochMillis")
     suspend fun deleteOlderThan(cutoffEpochMillis: Long)
@@ -30,4 +31,20 @@ interface HistoryDao {
 
     @Query("DELETE FROM installation_history")
     suspend fun deleteAll()
+
+    @Transaction
+    suspend fun recordAndPrune(
+        installationAttemptToWrite: InstallationAttemptEntity,
+        historyCutoffEpochMillis: Long,
+    ) {
+        insert(installationAttemptToWrite)
+        trimToLimit()
+        deleteOlderThan(historyCutoffEpochMillis)
+    }
+
+    @Transaction
+    suspend fun prune(historyCutoffEpochMillis: Long) {
+        trimToLimit()
+        deleteOlderThan(historyCutoffEpochMillis)
+    }
 }
