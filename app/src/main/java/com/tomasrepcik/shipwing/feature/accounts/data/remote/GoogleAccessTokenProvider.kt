@@ -1,98 +1,55 @@
 package com.tomasrepcik.shipwing.feature.accounts.data.remote
 
-import android.accounts.Account
-import android.content.Context
 import android.util.Base64
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.Scopes
-import com.google.android.gms.common.api.Scope
-import com.google.android.gms.common.api.ApiException
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.suspendAppResultOf
+import com.tomasrepcik.shipwing.core.common.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.core.model.AccountId
 import com.tomasrepcik.shipwing.core.network.toNetworkError
 import com.tomasrepcik.shipwing.feature.accounts.domain.model.AccountCredential
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
+import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleAuthorizationRepository
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import java.time.Clock
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 interface AccessTokenProvider {
-    suspend fun token(accountId: AccountId): AppResult<String>
+    suspend fun loadAccessToken(accountId: AccountId): AppResult<String>
 }
 
 class GoogleAccessTokenProvider(
-    context: Context,
-    private val accounts: AccountRepository,
-    private val service: GoogleTokenService,
-    private val clock: Clock = Clock.systemUTC(),
+    private val localAccounts: AccountRepository,
+    private val remoteTokenService: GoogleTokenService,
+    private val googleAuthorizationRepository: GoogleAuthorizationRepository,
+    private val clock: Clock,
 ) : AccessTokenProvider {
-    private val authorizationClient = Identity.getAuthorizationClient(context.applicationContext)
-
-    override suspend fun token(accountId: AccountId): AppResult<String> =
-        when (val result = accounts.credential(accountId)) {
-            is AppResult.Success -> token(result.value)
-            is AppResult.Failure -> result
+    override suspend fun loadAccessToken(accountId: AccountId): AppResult<String> =
+        when (val localCredentialResult = localAccounts.credential(accountId)) {
+            is AppResult.Success -> loadAccessToken(localCredentialResult.value)
+            is AppResult.Failure -> localCredentialResult
         }
 
-    private suspend fun token(credential: AccountCredential): AppResult<String> = when (credential) {
-        is AccountCredential.ServiceAccount -> serviceAccountToken(credential)
-        is AccountCredential.GoogleOAuth -> googleToken(credential)
+    private suspend fun loadAccessToken(credential: AccountCredential): AppResult<String> = when (credential) {
+        is AccountCredential.ServiceAccount -> loadServiceAccountToken(credential)
+        is AccountCredential.GoogleOAuth -> googleAuthorizationRepository.refreshAccessToken(credential.email)
     }
 
-    private suspend fun serviceAccountToken(credential: AccountCredential.ServiceAccount): AppResult<String> =
-        suspendAppResultOf({ throwable -> throwable.toNetworkError("service account authorization") }) {
-            service.serviceAccountToken(
+    private suspend fun loadServiceAccountToken(credential: AccountCredential.ServiceAccount): AppResult<String> =
+        runSuspendAsAppResult({ throwable -> throwable.toNetworkError("service account authorization") }) {
+            remoteTokenService.exchangeServiceAccountToken(
                 tokenUrl = credential.tokenUri,
                 grantType = JWT_GRANT,
                 assertion = createAssertion(credential),
             ).accessToken
         }
 
-    private suspend fun googleToken(credential: AccountCredential.GoogleOAuth): AppResult<String> {
-        val request = AuthorizationRequest.builder()
-            .setAccount(Account(credential.email, GOOGLE_ACCOUNT_TYPE))
-            .setRequestedScopes(REQUESTED_SCOPES)
-            .build()
-        val authorization = try {
-            authorizationClient.authorize(request).await()
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (throwable: ApiException) {
-            return AppResult.Failure(throwable.toNetworkError("Google account authorization"))
-        }
-        if (authorization.hasResolution()) {
-            return AppResult.Failure(
-                AppError(
-                    code = AppErrorCode.UNAUTHORIZED,
-                    diagnosticMessage = "Google authorization requires foreground user consent",
-                    context = mapOf("reauthorizationRequired" to "true"),
-                ),
-            )
-        }
-        val accessToken = authorization.accessToken
-        return if (accessToken.isNullOrBlank()) {
-            AppResult.Failure(
-                AppError(AppErrorCode.UNAUTHORIZED, "Google authorization returned no access token"),
-            )
-        } else {
-            AppResult.Success(accessToken)
-        }
-    }
-
     private fun createAssertion(credential: AccountCredential.ServiceAccount): String {
         val now = clock.instant().epochSecond
-        val header = Json.encodeToString(ServiceAccountJwtHeader()).encoded()
+        val header = Json.encodeToString(ServiceAccountJwtHeader()).encodeBase64()
         val claims = Json.encodeToString(
             ServiceAccountJwtClaims(
                 issuer = credential.email,
@@ -101,15 +58,17 @@ class GoogleAccessTokenProvider(
                 issuedAt = now,
                 expiresAt = now + ASSERTION_LIFETIME_SECONDS,
             ),
-        ).encoded()
+        ).encodeBase64()
+
         val unsigned = "$header.$claims"
         val signature = Signature.getInstance("SHA256withRSA")
-        signature.initSign(privateKey(credential.privateKeyPem))
+        signature.initSign(decodePrivateKey(credential.privateKeyPem))
         signature.update(unsigned.toByteArray(StandardCharsets.UTF_8))
-        return "$unsigned.${signature.sign().encoded()}"
+
+        return "$unsigned.${signature.sign().encodeBase64()}"
     }
 
-    private fun privateKey(pem: String) = KeyFactory.getInstance("RSA").generatePrivate(
+    private fun decodePrivateKey(pem: String) = KeyFactory.getInstance("RSA").generatePrivate(
         PKCS8EncodedKeySpec(
             Base64.decode(
                 pem.replace("-----BEGIN PRIVATE KEY-----", "")
@@ -120,12 +79,12 @@ class GoogleAccessTokenProvider(
         ),
     )
 
-    private fun String.encoded(): String = Base64.encodeToString(
+    private fun String.encodeBase64(): String = Base64.encodeToString(
         toByteArray(StandardCharsets.UTF_8),
         Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
     )
 
-    private fun ByteArray.encoded(): String = Base64.encodeToString(
+    private fun ByteArray.encodeBase64(): String = Base64.encodeToString(
         this,
         Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
     )
@@ -133,14 +92,8 @@ class GoogleAccessTokenProvider(
     companion object {
         private const val JWT_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer"
         private const val ASSERTION_LIFETIME_SECONDS = 3600L
-        private const val GOOGLE_ACCOUNT_TYPE = "com.google"
         private const val SCOPES = "https://www.googleapis.com/auth/androidpublisher " +
             "https://www.googleapis.com/auth/playdeveloperreporting"
-        private val REQUESTED_SCOPES = listOf(
-            Scope("https://www.googleapis.com/auth/androidpublisher"),
-            Scope("https://www.googleapis.com/auth/playdeveloperreporting"),
-            Scope(Scopes.EMAIL),
-        )
     }
 }
 

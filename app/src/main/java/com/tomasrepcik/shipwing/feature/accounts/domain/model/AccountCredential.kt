@@ -1,5 +1,9 @@
 package com.tomasrepcik.shipwing.feature.accounts.domain.model
 
+import com.tomasrepcik.shipwing.core.common.AppError
+import com.tomasrepcik.shipwing.core.common.AppErrorCode
+import com.tomasrepcik.shipwing.core.common.AppResult
+import com.tomasrepcik.shipwing.core.common.runAsAppResult
 import java.net.URI
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -33,18 +37,36 @@ sealed interface AccountCredential {
 
     fun encode(): String = codec.encodeToString(serializer(), this)
 
-    fun validated(): AccountCredential = apply {
-        require(email.isNotBlank()) { "Credential email is blank" }
-        when (this) {
-            is GoogleOAuth -> require(accessToken.isNotBlank()) { "OAuth access token is blank" }
-            is ServiceAccount -> {
-                require(projectId.isNotBlank()) { "Service-account project ID is blank" }
-                require(privateKeyPem.isNotBlank()) { "Service-account private key is blank" }
-                val endpoint = URI(tokenUri)
-                require(endpoint.scheme == HTTPS_SCHEME && endpoint.host == GOOGLE_TOKEN_HOST) {
-                    "Credential token URI must use the Google OAuth endpoint"
-                }
-            }
+    fun validate(): AppResult<AccountCredential> {
+        if (email.isBlank()) return createCredentialValidationFailure("Credential email is blank")
+        val credentialError = when (this) {
+            is GoogleOAuth -> findValidationError()
+            is ServiceAccount -> findValidationError()
+        }
+        if (credentialError != null) return AppResult.Failure(credentialError)
+        return AppResult.Success(this)
+    }
+
+    private fun GoogleOAuth.findValidationError(): AppError? {
+        if (accessToken.isBlank()) return createCredentialValidationError("OAuth access token is blank")
+        return null
+    }
+
+    private fun ServiceAccount.findValidationError(): AppError? {
+        if (projectId.isBlank()) return createCredentialValidationError("Service-account project ID is blank")
+        if (privateKeyPem.isBlank()) return createCredentialValidationError("Service-account private key is blank")
+        val tokenEndpoint = runCatching { URI(tokenUri) }.getOrNull()
+        return findTokenEndpointValidationError(tokenEndpoint)
+    }
+
+    private fun findTokenEndpointValidationError(tokenEndpoint: URI?): AppError? {
+        if (tokenEndpoint == null) {
+            return createCredentialValidationError("Credential token URI must use the Google OAuth endpoint")
+        }
+        return if (tokenEndpoint.scheme == HTTPS_SCHEME && tokenEndpoint.host == GOOGLE_TOKEN_HOST) {
+            null
+        } else {
+            createCredentialValidationError("Credential token URI must use the Google OAuth endpoint")
         }
     }
 
@@ -58,7 +80,27 @@ sealed interface AccountCredential {
             ignoreUnknownKeys = true
         }
 
-        fun decode(value: String): AccountCredential =
-            codec.decodeFromString(serializer(), value).validated()
+        fun decode(value: String): AppResult<AccountCredential> {
+            val decodedCredentialResult = runAsAppResult(
+                { cause -> createCredentialValidationError(cause.message.orEmpty(), cause) },
+            ) {
+                codec.decodeFromString(serializer(), value)
+            }
+            return when (decodedCredentialResult) {
+                is AppResult.Success -> decodedCredentialResult.value.validate()
+                is AppResult.Failure -> decodedCredentialResult
+            }
+        }
     }
 }
+
+internal fun createCredentialValidationFailure(
+    message: String,
+    cause: Throwable? = null,
+): AppResult.Failure = AppResult.Failure(createCredentialValidationError(message, cause))
+
+private fun createCredentialValidationError(message: String, cause: Throwable? = null) = AppError(
+    code = AppErrorCode.VALIDATION,
+    diagnosticMessage = "Credential JSON failed structural validation: $message",
+    cause = cause,
+)

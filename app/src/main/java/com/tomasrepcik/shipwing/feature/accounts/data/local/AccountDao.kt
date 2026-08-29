@@ -25,15 +25,15 @@ interface AccountDao {
     suspend fun upsert(account: AccountEntity)
 
     @Transaction
-    suspend fun reconnect(candidate: AccountEntity): AccountEntity {
-        val existing = accountByIdentity(candidate.type, candidate.email)
-        val account = candidate.copy(
-            id = existing?.id ?: candidate.id,
-            label = existing?.label ?: candidate.label,
-            lastSyncedAtEpochMillis = existing?.lastSyncedAtEpochMillis,
+    suspend fun reconnect(accountToWrite: AccountEntity): AccountEntity {
+        val localExistingAccount = accountByIdentity(accountToWrite.type, accountToWrite.email)
+        val mergedAccountToWrite = accountToWrite.copy(
+            id = localExistingAccount?.id ?: accountToWrite.id,
+            label = localExistingAccount?.label ?: accountToWrite.label,
+            lastRefreshedAtEpochMillis = localExistingAccount?.lastRefreshedAtEpochMillis,
         )
-        upsert(account)
-        return account
+        upsert(mergedAccountToWrite)
+        return mergedAccountToWrite
     }
 
     @Query("UPDATE accounts SET label = :label WHERE id = :id")
@@ -42,8 +42,8 @@ interface AccountDao {
     @Query("UPDATE accounts SET isConnected = 0 WHERE id = :id")
     suspend fun disconnect(id: String)
 
-    @Query("UPDATE accounts SET lastSyncedAtEpochMillis = :syncedAt WHERE id = :id")
-    suspend fun markSynced(id: String, syncedAt: Long)
+    @Query("UPDATE accounts SET lastRefreshedAtEpochMillis = :refreshedAt WHERE id = :id")
+    suspend fun markRefreshed(id: String, refreshedAt: Long)
 
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun delete(id: String)

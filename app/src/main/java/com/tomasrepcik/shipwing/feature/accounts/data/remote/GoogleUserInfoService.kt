@@ -5,11 +5,7 @@ import retrofit2.http.Header
 
 interface GoogleUserInfoService {
     @GET("oauth2/v3/userinfo")
-    suspend fun userInfo(
+    suspend fun fetchUserInfo(
         @Header("Authorization") authorization: String,
     ): GoogleUserInfoDto
 }
-
-data class GoogleUserInfoDto(
-    val email: String? = null,
-)

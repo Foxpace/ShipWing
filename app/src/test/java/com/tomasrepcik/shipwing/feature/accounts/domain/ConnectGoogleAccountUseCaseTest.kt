@@ -5,7 +5,7 @@ import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.ConnectGoogleAccountUseCase
 import com.tomasrepcik.shipwing.test.FakeAccountRepository
-import com.tomasrepcik.shipwing.test.FakeGoogleProfileRepository
+import com.tomasrepcik.shipwing.test.FakeGoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.test.TestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,26 +15,26 @@ import org.junit.Test
 
 class ConnectGoogleAccountUseCaseTest {
     private lateinit var accounts: FakeAccountRepository
-    private lateinit var profiles: FakeGoogleProfileRepository
+    private lateinit var googleAuthorization: FakeGoogleAuthorizationRepository
     private lateinit var sut: ConnectGoogleAccountUseCase
 
     @Before
     fun setUp() {
         accounts = FakeAccountRepository()
-        profiles = FakeGoogleProfileRepository()
-        sut = ConnectGoogleAccountUseCase(profiles, accounts)
+        googleAuthorization = FakeGoogleAuthorizationRepository()
+        sut = ConnectGoogleAccountUseCase(googleAuthorization, accounts)
     }
 
     @Test
     fun `Given a valid Google token when connecting then its email and token are persisted`() = runTest {
         // GIVEN
-        val token = "access-token"
+        val accessToken = "access-token"
 
         // WHEN
-        val result = sut(token)
+        val accountConnectionResult = sut(accessToken)
 
         // THEN
-        assertEquals(AppResult.Success(TestFixtures.accountId), result)
+        assertEquals(AppResult.Success(TestFixtures.accountId), accountConnectionResult)
         assertEquals(listOf("qa@example.com" to "access-token"), accounts.savedGoogleAccounts)
     }
 
@@ -42,13 +42,13 @@ class ConnectGoogleAccountUseCaseTest {
     fun `Given Google profile loading fails when the account connects then persistence is skipped`() = runTest {
         // GIVEN
         val failure = AppResult.Failure(AppError(AppErrorCode.UNAUTHORIZED, "token rejected"))
-        profiles.result = failure
+        googleAuthorization.emailResult = failure
 
         // WHEN
-        val result = sut("access-token")
+        val accountConnectionResult = sut("access-token")
 
         // THEN
-        assertEquals(failure, result)
+        assertEquals(failure, accountConnectionResult)
         assertTrue(accounts.savedGoogleAccounts.isEmpty())
     }
 
@@ -59,10 +59,10 @@ class ConnectGoogleAccountUseCaseTest {
         accounts.saveGoogleResult = failure
 
         // WHEN
-        val result = sut("access-token")
+        val accountConnectionResult = sut("access-token")
 
         // THEN
-        assertEquals(failure, result)
+        assertEquals(failure, accountConnectionResult)
     }
 
 }
