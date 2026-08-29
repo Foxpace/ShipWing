@@ -3,7 +3,6 @@ package com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.userMessage
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountRepository
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.ConnectGoogleAccountUseCase
 import kotlinx.coroutines.channels.Channel
@@ -16,8 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class OnboardingViewModel(
-    private val accounts: AccountRepository,
-    private val connectGoogleAccount: ConnectGoogleAccountUseCase,
+    private val accountRepository: AccountRepository,
+    private val connectGoogleAccountUseCase: ConnectGoogleAccountUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OnboardingUiState())
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
@@ -26,19 +25,19 @@ class OnboardingViewModel(
 
     fun onAction(action: OnboardingAction) {
         when (action) {
-            is OnboardingAction.ServiceAccountJsonChanged -> _state.update { state ->
-                state.copy(serviceAccountJson = action.value, error = null, userMessage = null)
+            is OnboardingAction.ServiceAccountJsonChanged -> _state.update { currentState ->
+                currentState.copy(serviceAccountJson = action.serviceAccountJson, error = null)
             }
-            is OnboardingAction.ServiceAccountFileLoaded -> _state.update { state ->
-                state.copy(serviceAccountJson = action.value)
+            is OnboardingAction.ServiceAccountFileLoaded -> _state.update { currentState ->
+                currentState.copy(serviceAccountJson = action.serviceAccountJson)
             }
             OnboardingAction.ServiceAccountFilePickerClicked ->
                 sendEffect(OnboardingEffect.OpenServiceAccountFilePicker)
             OnboardingAction.ImportServiceAccountClicked -> importServiceAccount()
             OnboardingAction.ConnectGoogleAccountClicked -> startGoogleAuthorization()
             is OnboardingAction.GoogleAuthorizationSucceeded -> saveGoogleAccount(action)
-            is OnboardingAction.GoogleAuthorizationFailed -> _state.update { state ->
-                state.copy(isSaving = false, userMessage = action.message)
+            is OnboardingAction.GoogleAuthorizationFailed -> _state.update { currentState ->
+                currentState.copy(isSaving = false, error = action.error)
             }
             OnboardingAction.BackClicked -> sendEffect(OnboardingEffect.NavigateBack)
         }
@@ -46,12 +45,18 @@ class OnboardingViewModel(
 
     private fun importServiceAccount() {
         if (_state.value.isSaving) return
+
         viewModelScope.launch {
-            _state.update { state -> state.copy(isSaving = true) }
-            when (val result = accounts.importServiceAccount(_state.value.serviceAccountJson)) {
+            _state.update { currentState -> currentState.copy(isSaving = true) }
+
+            when (
+                val accountImportResult = accountRepository.importServiceAccount(
+                    _state.value.serviceAccountJson,
+                )
+            ) {
                 is AppResult.Success -> _effects.send(OnboardingEffect.NavigateBack)
-                is AppResult.Failure -> _state.update { state ->
-                    state.copy(isSaving = false, error = result.error, userMessage = result.error.userMessage())
+                is AppResult.Failure -> _state.update { currentState ->
+                    currentState.copy(isSaving = false, error = accountImportResult.error)
                 }
             }
         }
@@ -59,16 +64,18 @@ class OnboardingViewModel(
 
     private fun startGoogleAuthorization() {
         if (_state.value.isSaving) return
-        _state.update { state -> state.copy(isSaving = true, error = null, userMessage = null) }
+
+        _state.update { currentState -> currentState.copy(isSaving = true, error = null) }
+
         sendEffect(OnboardingEffect.RequestGoogleAuthorization)
     }
 
     private fun saveGoogleAccount(action: OnboardingAction.GoogleAuthorizationSucceeded) {
         viewModelScope.launch {
-            when (val result = connectGoogleAccount(action.accessToken)) {
+            when (val accountConnectionResult = connectGoogleAccountUseCase(action.accessToken)) {
                 is AppResult.Success -> _effects.send(OnboardingEffect.NavigateBack)
-                is AppResult.Failure -> _state.update { state ->
-                    state.copy(isSaving = false, error = result.error, userMessage = result.error.userMessage())
+                is AppResult.Failure -> _state.update { currentState ->
+                    currentState.copy(isSaving = false, error = accountConnectionResult.error)
                 }
             }
         }

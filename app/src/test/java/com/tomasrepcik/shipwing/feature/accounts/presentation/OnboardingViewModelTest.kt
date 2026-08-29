@@ -1,16 +1,14 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation
 
-import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppError
 import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.ConnectGoogleAccountUseCase
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingAction
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingEffect
 import com.tomasrepcik.shipwing.feature.accounts.presentation.onboarding.OnboardingViewModel
 import com.tomasrepcik.shipwing.test.FakeAccountRepository
-import com.tomasrepcik.shipwing.test.FakeGoogleProfileRepository
+import com.tomasrepcik.shipwing.test.FakeGoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -30,14 +28,14 @@ class OnboardingViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var accounts: FakeAccountRepository
-    private lateinit var profiles: FakeGoogleProfileRepository
+    private lateinit var googleAuthorization: FakeGoogleAuthorizationRepository
     private lateinit var sut: OnboardingViewModel
 
     @Before
     fun setUp() {
         accounts = FakeAccountRepository()
-        profiles = FakeGoogleProfileRepository()
-        sut = OnboardingViewModel(accounts, ConnectGoogleAccountUseCase(profiles, accounts))
+        googleAuthorization = FakeGoogleAuthorizationRepository()
+        sut = OnboardingViewModel(accounts, ConnectGoogleAccountUseCase(googleAuthorization, accounts))
     }
 
     @Test
@@ -83,9 +81,8 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             // THEN
-            val state = sut.state.value
-            assertFalse(state.isSaving)
-            assertEquals(AppErrorCode.VALIDATION, state.error?.code)
-            assertEquals(uiText(R.string.error_validation), state.userMessage)
+            val currentOnboardingState = sut.state.value
+            assertFalse(currentOnboardingState.isSaving)
+            assertEquals(AppErrorCode.VALIDATION, currentOnboardingState.error?.code)
         }
 }

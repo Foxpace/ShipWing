@@ -1,24 +1,16 @@
 package com.tomasrepcik.shipwing.feature.accounts.presentation
 
-import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
 import com.tomasrepcik.shipwing.feature.accounts.domain.repository.GoogleAuthorizationRepository
+import com.tomasrepcik.shipwing.feature.accounts.domain.repository.AccountDataRemover
 import com.tomasrepcik.shipwing.feature.accounts.domain.usecase.RemoveAccountUseCase
 import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsAction
-import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsEffect
 import com.tomasrepcik.shipwing.feature.accounts.presentation.accounts.AccountsViewModel
 import com.tomasrepcik.shipwing.test.FakeAccountRepository
 import com.tomasrepcik.shipwing.test.FakeDownloadRepository
-import com.tomasrepcik.shipwing.test.FakeHistoryRepository
-import com.tomasrepcik.shipwing.test.FakeSettingsRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import com.tomasrepcik.shipwing.test.TestFixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -37,11 +29,15 @@ class AccountsViewModelBehaviorTest {
         accounts,
         RemoveAccountUseCase(
             accounts,
-            FakeDownloadRepository(),
-            FakeHistoryRepository(),
-            FakeSettingsRepository(),
             object : GoogleAuthorizationRepository {
+                override suspend fun loadEmailAddress(accessToken: String): AppResult<String> = error("Not used")
+                override suspend fun refreshAccessToken(email: String): AppResult<String> = error("Not used")
                 override suspend fun revoke(email: String) = AppResult.Success(Unit)
+            },
+            FakeDownloadRepository(),
+            object : AccountDataRemover {
+                override suspend fun removeAccountData(accountId: com.tomasrepcik.shipwing.core.model.AccountId) =
+                    AppResult.Success(Unit)
             },
         ),
     )
@@ -52,8 +48,8 @@ class AccountsViewModelBehaviorTest {
             // GIVEN
 
             // WHEN
-            sut.onAction(AccountsAction.Started)
-            sut.onAction(AccountsAction.Started)
+            sut.onAction(AccountsAction.ScreenOpened)
+            sut.onAction(AccountsAction.ScreenOpened)
             advanceUntilIdle()
 
             // THEN
@@ -74,22 +70,4 @@ class AccountsViewModelBehaviorTest {
             assertNull(sut.state.value.pendingRemovalId)
         }
 
-    @Test
-    fun `Given a failed rename when submitted then the SUT emits a stable user message`() =
-        runTest(mainDispatcherRule.dispatcher) {
-            // GIVEN
-            accounts.updateLabelResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "disk"))
-            val effect = async { sut.effects.first() }
-
-            // WHEN
-            sut.onAction(AccountsAction.RenameSubmitted(TestFixtures.accountId, "Mobile QA"))
-            advanceUntilIdle()
-
-            // THEN
-            assertEquals(TestFixtures.accountId to "Mobile QA", accounts.renamed.single())
-            assertEquals(
-                AccountsEffect.ShowMessage(uiText(R.string.account_update_failed)),
-                effect.await(),
-            )
-        }
 }

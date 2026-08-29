@@ -16,17 +16,20 @@ fun AccountsRoute(
 ) {
     val resources = LocalResources.current
     val viewModel: AccountsViewModel = koinViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
-        viewModel.onAction(AccountsAction.Started)
+        viewModel.onAction(AccountsAction.ScreenOpened)
         viewModel.effects.collect { effect ->
             when (effect) {
                 AccountsEffect.NavigateToOnboarding -> onAddAccount()
-                is AccountsEffect.ShowMessage -> snackbarHostState.showSnackbar(
-                    effect.message.resolve(resources),
-                )
             }
         }
     }
-    AccountsScreen(state, viewModel::onAction)
+    LaunchedEffect(uiState.notice) {
+        uiState.notice?.let { notice ->
+            snackbarHostState.showSnackbar(notice.resolve(resources))
+            viewModel.onAction(AccountsAction.NoticeShown)
+        }
+    }
+    AccountsScreen(uiState, viewModel::onAction)
 }
