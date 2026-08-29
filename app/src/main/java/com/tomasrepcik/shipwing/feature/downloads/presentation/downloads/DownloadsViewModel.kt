@@ -4,96 +4,124 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
-import com.tomasrepcik.shipwing.core.common.userMessage
+import com.tomasrepcik.shipwing.core.common.createUiText
+import com.tomasrepcik.shipwing.core.common.toUserMessage
 import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadRepository
-import com.tomasrepcik.shipwing.feature.downloads.domain.repository.InstallationRepository
-import kotlinx.coroutines.channels.Channel
+import com.tomasrepcik.shipwing.feature.downloads.domain.usecase.InstallDownloadedBuildResult
+import com.tomasrepcik.shipwing.feature.downloads.domain.usecase.InstallDownloadedBuildUseCase
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class DownloadsViewModel(
-    private val downloads: DownloadRepository,
-    private val installation: InstallationRepository,
+    private val downloadRepository: DownloadRepository,
+    private val installDownloadedBuildUseCase: InstallDownloadedBuildUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DownloadsUiState())
     val state: StateFlow<DownloadsUiState> = _state.asStateFlow()
-    private val _effects = Channel<DownloadsEffect>(Channel.BUFFERED)
-    val effects: Flow<DownloadsEffect> = _effects.receiveAsFlow()
-    private var observationJob: Job? = null
+    private var downloadObservationJob: Job? = null
 
     fun onAction(action: DownloadsAction) {
         when (action) {
-            DownloadsAction.Started -> observe()
-            is DownloadsAction.DeleteClicked -> delete(action.id)
-            is DownloadsAction.InstallClicked -> install(action.id)
-            DownloadsAction.DowngradeConfirmed -> confirmDowngrade()
-            DownloadsAction.DowngradeCancelled -> _state.update { state ->
-                state.copy(pendingDowngradeId = null)
+            DownloadsAction.ScreenOpened -> observeDownloads()
+            DownloadsAction.RetryClicked -> retryDownloadObservation()
+            DownloadsAction.NoticeShown -> _state.update { currentState -> currentState.copy(notice = null) }
+            is DownloadsAction.CancelClicked -> cancelDownload(action.downloadId)
+            is DownloadsAction.DeleteClicked -> deleteDownload(action.downloadId)
+            is DownloadsAction.InstallClicked -> installDownload(action.downloadId)
+            DownloadsAction.DowngradeConfirmed -> confirmOlderBuildInstallation()
+            DownloadsAction.DowngradeCancelled -> _state.update { currentState ->
+                currentState.copy(pendingDowngradeId = null)
             }
         }
     }
 
-    private fun observe() {
-        if (observationJob != null) return
-        observationJob = viewModelScope.launch {
+    private fun cancelDownload(downloadId: String) {
+        viewModelScope.launch {
+            if (downloadRepository.cancel(downloadId) is AppResult.Failure) {
+                showNotice(createUiText(R.string.download_delete_failed))
+            }
+        }
+    }
+
+    private fun observeDownloads() {
+        if (downloadObservationJob?.isActive == true) return
+        downloadObservationJob = viewModelScope.launch {
             launch {
-                downloads.observeStorageBytes().collect { bytes ->
-                    _state.update { state -> state.copy(storageBytes = bytes) }
+                downloadRepository.observeStorageBytes().collect { storedApkBytes ->
+                    _state.update { currentState -> currentState.copy(storageBytes = storedApkBytes) }
                 }
             }
-            downloads.observeDownloads().collect { result ->
-                when (result) {
-                    is AppResult.Success -> _state.update { state ->
-                        state.copy(isLoading = false, downloads = result.value, error = null)
+
+            downloadRepository.observeDownloads().collect { downloadObservationResult ->
+                when (downloadObservationResult) {
+                    is AppResult.Success -> _state.update { currentState ->
+                        currentState.copy(
+                            isLoading = false,
+                            downloads = downloadObservationResult.value,
+                            error = null,
+                        )
                     }
-                    is AppResult.Failure -> _state.update { state ->
-                        state.copy(isLoading = false, error = result.error, userMessage = result.error.userMessage())
+                    is AppResult.Failure -> _state.update { currentState ->
+                        currentState.copy(isLoading = false, error = downloadObservationResult.error)
                     }
                 }
             }
         }
     }
 
-    private fun delete(id: String) {
+    private fun retryDownloadObservation() {
+        downloadObservationJob?.cancel()
+        downloadObservationJob = null
+
+        _state.update { currentState ->
+            currentState.copy(isLoading = currentState.downloads.isEmpty(), error = null)
+        }
+
+        observeDownloads()
+    }
+
+    private fun deleteDownload(downloadId: String) {
         viewModelScope.launch {
-            if (downloads.delete(id) is AppResult.Failure) {
-                _effects.send(DownloadsEffect.ShowMessage(uiText(R.string.download_delete_failed)))
+            if (downloadRepository.delete(downloadId) is AppResult.Failure) {
+                showNotice(createUiText(R.string.download_delete_failed))
             }
         }
     }
 
-    private fun install(id: String) {
+    private fun installDownload(downloadId: String) {
         viewModelScope.launch {
-            when (val result = installation.enqueue(id)) {
-                is AppResult.Success -> _effects.send(
-                    DownloadsEffect.ShowMessage(uiText(R.string.download_installation_queued)),
-                )
-                is AppResult.Failure -> if (result.error.context["downgradeConfirmationRequired"] == "true") {
-                    _state.update { state -> state.copy(pendingDowngradeId = id) }
-                } else {
-                    _effects.send(DownloadsEffect.ShowMessage(result.error.userMessage()))
+            when (val result = installDownloadedBuildUseCase.install(downloadId)) {
+                is AppResult.Success -> when (result.value) {
+                    InstallDownloadedBuildResult.STARTED ->
+                        showNotice(createUiText(R.string.download_installation_queued))
+                    InstallDownloadedBuildResult.REQUIRES_OLDER_BUILD_CONFIRMATION ->
+                        _state.update { currentState ->
+                            currentState.copy(pendingDowngradeId = downloadId)
+                        }
                 }
+                is AppResult.Failure -> showNotice(result.error.toUserMessage())
             }
         }
     }
 
-    private fun confirmDowngrade() {
-        val id = _state.value.pendingDowngradeId ?: return
-        _state.update { state -> state.copy(pendingDowngradeId = null) }
+    private fun confirmOlderBuildInstallation() {
+        val downloadId = _state.value.pendingDowngradeId ?: return
+
+        _state.update { currentState -> currentState.copy(pendingDowngradeId = null) }
+
         viewModelScope.launch {
-            when (val result = installation.enqueueConfirmedDowngrade(id)) {
-                is AppResult.Success -> _effects.send(
-                    DownloadsEffect.ShowMessage(uiText(R.string.download_downgrade_queued)),
-                )
-                is AppResult.Failure -> _effects.send(DownloadsEffect.ShowMessage(result.error.userMessage()))
+            when (val result = installDownloadedBuildUseCase.installOlderBuild(downloadId)) {
+                is AppResult.Success -> showNotice(createUiText(R.string.download_downgrade_queued))
+                is AppResult.Failure -> showNotice(result.error.toUserMessage())
             }
         }
+    }
+
+    private fun showNotice(message: com.tomasrepcik.shipwing.core.common.UiText) {
+        _state.update { currentState -> currentState.copy(notice = message) }
     }
 }

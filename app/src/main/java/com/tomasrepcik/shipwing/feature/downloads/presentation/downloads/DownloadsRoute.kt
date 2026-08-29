@@ -13,16 +13,15 @@ import org.koin.androidx.compose.koinViewModel
 fun DownloadsRoute(snackbarHostState: SnackbarHostState) {
     val resources = LocalResources.current
     val viewModel: DownloadsViewModel = koinViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
-        viewModel.onAction(DownloadsAction.Started)
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                is DownloadsEffect.ShowMessage -> snackbarHostState.showSnackbar(
-                    effect.message.resolve(resources),
-                )
-            }
+        viewModel.onAction(DownloadsAction.ScreenOpened)
+    }
+    LaunchedEffect(uiState.notice) {
+        uiState.notice?.let { notice ->
+            snackbarHostState.showSnackbar(notice.resolve(resources))
+            viewModel.onAction(DownloadsAction.NoticeShown)
         }
     }
-    DownloadsScreen(state, viewModel::onAction)
+    DownloadsScreen(uiState, viewModel::onAction)
 }

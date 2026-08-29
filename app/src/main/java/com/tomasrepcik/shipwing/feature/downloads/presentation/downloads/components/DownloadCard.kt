@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -18,8 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.model.DownloadRecord
-import com.tomasrepcik.shipwing.core.model.DownloadState
+import com.tomasrepcik.shipwing.core.model.ApkSetDownload
+import com.tomasrepcik.shipwing.core.model.ApkSetDownloadState
 import com.tomasrepcik.shipwing.core.designsystem.AppTile
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingCard
 import com.tomasrepcik.shipwing.core.designsystem.ShipWingSpacing
@@ -28,7 +29,8 @@ import com.tomasrepcik.shipwing.core.designsystem.StatusTone
 
 @Composable
 fun DownloadCard(
-    download: DownloadRecord,
+    download: ApkSetDownload,
+    onCancel: () -> Unit,
     onDelete: () -> Unit,
     onInstall: () -> Unit,
     modifier: Modifier = Modifier,
@@ -42,12 +44,12 @@ fun DownloadCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
             ) {
-                AppTile(download.applicationName)
+                AppTile(download.storeAppName)
                 Column(
                     Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2),
                 ) {
-                    Text(download.applicationName, style = MaterialTheme.typography.titleMedium)
+                    Text(download.storeAppName, style = MaterialTheme.typography.titleMedium)
                     Text(
                         stringResource(R.string.details_track_version, download.track, download.versionCode),
                         style = MaterialTheme.typography.bodySmall,
@@ -55,15 +57,13 @@ fun DownloadCard(
                     )
                     StatusPill(download.state.displayLabel(), download.state.statusTone())
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.downloads_delete))
-                }
+                DownloadRemovalButton(download.state, onCancel, onDelete)
             }
-            if (download.state == DownloadState.DOWNLOADING) DownloadProgress(download)
+            if (download.state == ApkSetDownloadState.DOWNLOADING) DownloadProgress(download)
             download.failureMessage?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (download.state == DownloadState.DOWNLOADED) {
+            if (download.state == ApkSetDownloadState.DOWNLOADED) {
                 Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.action_install))
                 }
@@ -73,23 +73,38 @@ fun DownloadCard(
 }
 
 @Composable
-private fun DownloadState.displayLabel(): String = stringResource(
-    when (this) {
-        DownloadState.QUEUED -> R.string.download_state_queued
-        DownloadState.DOWNLOADING -> R.string.download_state_downloading
-        DownloadState.DOWNLOADED -> R.string.download_state_downloaded
-        DownloadState.FAILED -> R.string.download_state_failed
-    },
-)
-
-private fun DownloadState.statusTone(): StatusTone = when (this) {
-    DownloadState.QUEUED, DownloadState.DOWNLOADING -> StatusTone.ACCENT
-    DownloadState.DOWNLOADED -> StatusTone.SUCCESS
-    DownloadState.FAILED -> StatusTone.ERROR
+private fun DownloadRemovalButton(
+    state: ApkSetDownloadState,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val isActive = state != ApkSetDownloadState.DOWNLOADED
+    val onClick = if (isActive) onCancel else onDelete
+    val icon = if (isActive) Icons.Default.Close else Icons.Default.Delete
+    val description = stringResource(if (isActive) R.string.action_cancel else R.string.downloads_delete)
+    IconButton(onClick = onClick) {
+        Icon(icon, contentDescription = description)
+    }
 }
 
 @Composable
-private fun DownloadProgress(download: DownloadRecord) {
+private fun ApkSetDownloadState.displayLabel(): String = stringResource(
+    when (this) {
+        ApkSetDownloadState.QUEUED -> R.string.download_state_queued
+        ApkSetDownloadState.DOWNLOADING -> R.string.download_state_downloading
+        ApkSetDownloadState.DOWNLOADED -> R.string.download_state_downloaded
+        ApkSetDownloadState.FAILED -> R.string.download_state_failed
+    },
+)
+
+private fun ApkSetDownloadState.statusTone(): StatusTone = when (this) {
+    ApkSetDownloadState.QUEUED, ApkSetDownloadState.DOWNLOADING -> StatusTone.ACCENT
+    ApkSetDownloadState.DOWNLOADED -> StatusTone.SUCCESS
+    ApkSetDownloadState.FAILED -> StatusTone.ERROR
+}
+
+@Composable
+private fun DownloadProgress(download: ApkSetDownload) {
     val totalBytes = download.totalBytes?.takeIf { total -> total > 0 }
     val progress = totalBytes?.let { total -> download.bytesDownloaded.toFloat() / total.toFloat() }
     if (progress == null) {

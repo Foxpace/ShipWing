@@ -1,20 +1,25 @@
 package com.tomasrepcik.shipwing.feature.downloads.presentation
 
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.core.common.AppError
-import com.tomasrepcik.shipwing.core.common.AppErrorCode
 import com.tomasrepcik.shipwing.core.common.AppResult
-import com.tomasrepcik.shipwing.core.common.uiText
+import com.tomasrepcik.shipwing.core.common.DispatchersProvider
+import com.tomasrepcik.shipwing.core.common.createUiText
+import com.tomasrepcik.shipwing.feature.downloads.domain.model.DownloadedApkSet
+import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadedBuildInstaller
+import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadedBuildInstallation
+import com.tomasrepcik.shipwing.feature.downloads.domain.repository.DownloadedBuildVerifier
+import com.tomasrepcik.shipwing.feature.downloads.domain.usecase.InstallDownloadedBuildUseCase
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsAction
-import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsEffect
 import com.tomasrepcik.shipwing.feature.downloads.presentation.downloads.DownloadsViewModel
 import com.tomasrepcik.shipwing.test.FakeDownloadRepository
-import com.tomasrepcik.shipwing.test.FakeInstallationRepository
+import com.tomasrepcik.shipwing.test.FakeHistoryRepository
 import com.tomasrepcik.shipwing.test.MainDispatcherRule
 import com.tomasrepcik.shipwing.test.TestFixtures
+import java.time.Clock
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -28,70 +33,107 @@ class DownloadsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val downloads = FakeDownloadRepository()
-    private val installation = FakeInstallationRepository()
-    private val sut = DownloadsViewModel(downloads, installation)
-
     @Test
-    fun `Given downloads and storage usage when started then the SUT renders both streams`() =
+    fun `Given downloads and storage usage when started then the ViewModel renders both streams`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
+            val fixture = downloadsFixture()
 
             // WHEN
-            sut.onAction(DownloadsAction.Started)
+            fixture.viewModel.onAction(DownloadsAction.ScreenOpened)
             advanceUntilIdle()
 
             // THEN
-            assertFalse(sut.state.value.isLoading)
-            assertEquals(listOf(TestFixtures.download()), sut.state.value.downloads)
-            assertEquals(1_024L, sut.state.value.storageBytes)
+            val currentDownloadsState = fixture.viewModel.state.value
+            assertFalse(currentDownloadsState.isLoading)
+            assertEquals(listOf(TestFixtures.download()), currentDownloadsState.downloads)
+            assertEquals(1_024L, currentDownloadsState.storageBytes)
         }
 
     @Test
-    fun `Given installation requires downgrade confirmation when install is clicked then the SUT stores its id`() =
+    fun `Given an older downloaded build when install is clicked then the ViewModel requests confirmation`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            installation.enqueueResult = AppResult.Failure(
-                AppError(
-                    AppErrorCode.CONFLICT,
-                    "downgrade",
-                    context = mapOf("downgradeConfirmationRequired" to "true"),
-                ),
-            )
+            val fixture = downloadsFixture()
 
             // WHEN
-            sut.onAction(DownloadsAction.InstallClicked("download-id"))
+            fixture.viewModel.onAction(DownloadsAction.InstallClicked("download-id"))
             advanceUntilIdle()
 
             // THEN
-            assertEquals("download-id", sut.state.value.pendingDowngradeId)
+            val currentDownloadsState = fixture.viewModel.state.value
+            assertEquals("download-id", currentDownloadsState.pendingDowngradeId)
         }
 
     @Test
-    fun `Given a pending downgrade when confirmed then the SUT queues it and emits feedback`() =
+    fun `Given an older build awaiting confirmation when confirmed then installation starts and feedback is stated`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
-            installation.enqueueResult = AppResult.Failure(
-                AppError(
-                    AppErrorCode.CONFLICT,
-                    "downgrade",
-                    context = mapOf("downgradeConfirmationRequired" to "true"),
-                ),
-            )
-            sut.onAction(DownloadsAction.InstallClicked("download-id"))
+            val fixture = downloadsFixture()
+            fixture.viewModel.onAction(DownloadsAction.InstallClicked("download-id"))
             advanceUntilIdle()
-            val effect = async { sut.effects.first() }
-
             // WHEN
-            sut.onAction(DownloadsAction.DowngradeConfirmed)
+            fixture.viewModel.onAction(DownloadsAction.DowngradeConfirmed)
             advanceUntilIdle()
 
             // THEN
-            assertNull(sut.state.value.pendingDowngradeId)
-            assertEquals(listOf("download-id"), installation.confirmed)
-            assertEquals(
-                DownloadsEffect.ShowMessage(uiText(R.string.download_downgrade_queued)),
-                effect.await(),
-            )
+            val currentDownloadsState = fixture.viewModel.state.value
+            assertNull(currentDownloadsState.pendingDowngradeId)
+            assertEquals(listOf("download-id"), fixture.downloadRepository.installed)
+            assertEquals(createUiText(R.string.download_downgrade_queued), currentDownloadsState.notice)
         }
+
+    @Test
+    fun `Given an active download when cancel is clicked then the ViewModel cancels it explicitly`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            val fixture = downloadsFixture()
+
+            // WHEN
+            fixture.viewModel.onAction(DownloadsAction.CancelClicked("download-id"))
+            advanceUntilIdle()
+
+            // THEN
+            assertEquals(listOf("download-id"), fixture.downloadRepository.cancelled)
+        }
+
+    private fun TestScope.downloadsFixture(): DownloadsFixture {
+        val fakeDownloadRepository = FakeDownloadRepository()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val installDownloadedBuild = InstallDownloadedBuildUseCase(
+            downloadRepository = fakeDownloadRepository,
+            downloadedBuildInstallation = DownloadedBuildInstallation(SuccessfulVerifier, SuccessfulInstaller),
+            historyRepository = FakeHistoryRepository(),
+            applicationScope = backgroundScope,
+            dispatchers = TestDispatchers(dispatcher),
+            clock = Clock.systemUTC(),
+        )
+        return DownloadsFixture(
+            fakeDownloadRepository,
+            DownloadsViewModel(fakeDownloadRepository, installDownloadedBuild),
+        )
+    }
+
+    private data class DownloadsFixture(
+        val downloadRepository: FakeDownloadRepository,
+        val viewModel: DownloadsViewModel,
+    )
+
+    private data object SuccessfulVerifier : DownloadedBuildVerifier {
+        override fun verifyInstallable(downloadedApkSet: DownloadedApkSet): AppResult<Unit> =
+            AppResult.Success(Unit)
+    }
+
+    private data object SuccessfulInstaller : DownloadedBuildInstaller {
+        override fun isShipWingPackage(packageName: String): Boolean = false
+        override suspend fun install(downloadedApkSet: DownloadedApkSet): AppResult<Unit> =
+            AppResult.Success(Unit)
+        override suspend fun uninstall(packageName: String): AppResult<Unit> = AppResult.Success(Unit)
+    }
+
+    private class TestDispatchers(
+        override val io: CoroutineDispatcher,
+    ) : DispatchersProvider {
+        override val default: CoroutineDispatcher = io
+    }
 }
