@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.feature.applications.data.remote
 
+import com.google.gson.Gson
 import com.tomasrepcik.shipwing.core.model.TrackType
 import com.tomasrepcik.shipwing.test.DataFixtures
 import org.junit.Assert.assertEquals
@@ -7,35 +8,64 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class GoogleCatalogMappingsTest {
+class GooglePlayStoreAppDtosTest {
     private val device = DataFixtures.deviceProfile()
 
     @Test
-    fun `Given a reporting application has a blank name when mapped then its package name is used`() {
+    fun `Given Google generated APK JSON when decoded then it becomes a Google Play APK set`() {
         // GIVEN
-        val application = ReportingApp(packageName = "com.example.app", displayName = " ")
+        val responseJson = """
+            {
+              "generatedApks": [
+                {
+                  "certificateSha256Hash": "certificate",
+                  "generatedSplitApks": [
+                    { "downloadId": "base", "moduleName": "base", "variantId": 2 }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
 
         // WHEN
-        val remote = application.toRemote()
+        val googlePlayApks = Gson().fromJson(responseJson, GooglePlayApksResponse::class.java)
 
         // THEN
-        assertEquals("com.example.app", remote.displayName)
+        assertEquals("certificate", googlePlayApks.apkSetsBySigningKey.single().certificateSha256Hash)
+        val downloadedApkId = googlePlayApks.apkSetsBySigningKey
+            .single()
+            .splitApks
+            .single()
+            .downloadId
+        assertEquals("base", downloadedApkId)
     }
 
     @Test
-    fun `Given release version codes include invalid text when mapped then only numeric releases are retained`() {
+    fun `Given a reporting store app has a blank name when mapped then its package name is used`() {
+        // GIVEN
+        val storeAppPackage = ReportingApp(packageName = "com.example.app", displayName = " ")
+
+        // WHEN
+        val remoteStoreAppPackage = storeAppPackage.toRemote()
+
+        // THEN
+        assertEquals("com.example.app", remoteStoreAppPackage.displayName)
+    }
+
+    @Test
+    fun `Given release version codes include invalid text when mapped then only numeric releases are kept`() {
         // GIVEN
         val release = ReportingReleaseDto(displayName = null, versionCodes = listOf("42", "invalid"))
         val track = ReportingTrackDto(displayName = "Internal", type = "INTERNAL")
 
         // WHEN
-        val remote = release.toRemote("com.example.app", track)
+        val remoteReleases = release.toRemote("com.example.app", track)
 
         // THEN
-        assertEquals(1, remote.size)
-        assertEquals(42L, remote.single().versionCode)
-        assertEquals("Version 42", remote.single().releaseName)
-        assertEquals(TrackType.INTERNAL, remote.single().trackType)
+        assertEquals(1, remoteReleases.size)
+        assertEquals(42L, remoteReleases.single().versionCode)
+        assertEquals("Version 42", remoteReleases.single().releaseName)
+        assertEquals(TrackType.INTERNAL, remoteReleases.single().trackType)
     }
 
     @Test
@@ -49,12 +79,12 @@ class GoogleCatalogMappingsTest {
         )
 
         // WHEN
-        val types = tracks.map(ReportingTrackDto::trackType)
+        val trackTypes = tracks.map(ReportingTrackDto::toTrackType)
 
         // THEN
         assertEquals(
             listOf(TrackType.PRODUCTION, TrackType.OPEN, TrackType.INTERNAL, TrackType.CLOSED),
-            types,
+            trackTypes,
         )
     }
 
@@ -64,10 +94,10 @@ class GoogleCatalogMappingsTest {
         val targeting = ApkTargetingDto()
 
         // WHEN
-        val compatible = targeting.isCompatible(device)
+        val isCompatible = targeting.isCompatible(device)
 
         // THEN
-        assertTrue(compatible)
+        assertTrue(isCompatible)
     }
 
     @Test
@@ -80,10 +110,10 @@ class GoogleCatalogMappingsTest {
         )
 
         // WHEN
-        val compatible = targeting.isCompatible(device)
+        val isCompatible = targeting.isCompatible(device)
 
         // THEN
-        assertTrue(compatible)
+        assertTrue(isCompatible)
     }
 
     @Test
@@ -99,6 +129,6 @@ class GoogleCatalogMappingsTest {
         val compatibility = targetings.map { targeting -> targeting.isCompatible(device) }
 
         // THEN
-        assertFalse(compatibility.any { compatible -> compatible })
+        assertFalse(compatibility.any { isCompatible -> isCompatible })
     }
 }
