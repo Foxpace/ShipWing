@@ -75,3 +75,13 @@ You need JDK 17 and Android SDK Platform 37.1. ShipWing supports Android 10 and 
 ```
 
 Interactive Google sign-in in a fork needs OAuth configuration for that fork's package name and signing certificate. Service-account import works from a JSON file.
+
+## Distribute ShipWing through Google Play
+
+Every push to `master` runs [Release ShipWing](.github/workflows/release.yml), including documentation changes. Gradle builds the APK and AAB. The workflow signs and verifies both files, publishes them on GitHub, then sends the same AAB to Google Play with status `completed` on the **internal testing** track. Fastlane skips store metadata, changelogs, images and screenshots. The Android app keeps read-only Play access.
+
+Set the GitHub Actions secret `GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64` to the base64-encoded JSON key of a service account with release access to `com.tomasrepcik.shipwing`. The AAB must be signed with the upload key registered in Play Console.
+
+Release versions use the commit's UTC date and hour followed by the GitHub Actions run number. A retry reuses the same version. A new run gets a new version even for the same commit.
+
+The [Fastlane lane](fastlane/Fastfile) decodes the key in memory. Only push releases publish to Play. If delivery fails, rerun the failed job to reuse the signed bundle.

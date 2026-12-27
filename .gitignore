@@ -14,3 +14,7 @@ app/.idea/
 .externalNativeBuild
 .cxx
 local.properties
+/.bundle/
+/vendor/bundle/
+/fastlane/report.xml
+/fastlane/README.md
