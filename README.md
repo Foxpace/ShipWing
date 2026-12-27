@@ -37,7 +37,7 @@ ShipWing puts that flow on the target device. It reads Google Play data but cann
 - Notifies about new builds on each installed app's selected track
 - Locks the UI with biometrics or the device credential
 
-ShipWing stores credentials, cached metadata, encrypted APKs, settings, and installation history on the device. It sends authorized requests to Google for account access, build information, and downloads. Android confirms every install or uninstall.
+ShipWing stores credentials, cached metadata, encrypted APKs, settings, and installation history on the device. It sends authorized requests to Google for account access, build information, and downloads. Android confirms every install or uninstall. See the [ShipWing privacy policy](https://tomasrepcik.dev/shipwing/privacy-policy).
 
 ## When an account shows no apps
 
@@ -75,15 +75,3 @@ ShipWing supports Android 10 and newer. Install Android SDK Platform 37.1 and JD
 ```
 
 Interactive Google sign-in in a fork needs OAuth configuration for that fork's package name and signing certificate. Service-account import works from a JSON file.
-
-## Distribute ShipWing through Google Play
-
-Every push to `master` runs [Release ShipWing](.github/workflows/release.yml), including documentation changes. Gradle builds the APK and AAB. The workflow signs and verifies both files, publishes them on GitHub, then uploads the AAB as an **internal testing draft**. Fastlane also updates the English and Slovak main store listings. The Android app keeps read-only Play access.
-
-See the [Google Play submission pack](store/google_play/README.md) for the listing, graphics, regeneration commands and outstanding declarations. Settings opens the [ShipWing privacy policy](https://tomasrepcik.dev/shipwing/privacy-policy).
-
-Set the GitHub Actions secret `GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64` to the base64-encoded JSON key of a service account with release and store listing access to `com.tomasrepcik.shipwing`. The AAB must be signed with the upload key registered in Play Console.
-
-Release versions use the commit's UTC date and hour followed by the GitHub Actions run number. A retry reuses the same version. A new run gets a new version even for the same commit.
-
-The [Fastlane lane](fastlane/Fastfile) decodes the key in memory. Only push releases publish to Play. If delivery fails, rerun the failed job to reuse the signed bundle.
