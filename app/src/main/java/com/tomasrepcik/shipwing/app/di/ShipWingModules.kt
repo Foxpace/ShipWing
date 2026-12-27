@@ -116,6 +116,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.worker
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import retrofit2.Retrofit
@@ -329,7 +330,7 @@ private val presentationModule = module {
     viewModelOf(::AccountsViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::ApplicationDetailsViewModel)
-    viewModelOf(::SettingsViewModel)
+    viewModel { SettingsViewModel(get(), get(), get(), PRIVACY_POLICY_URL) }
     viewModelOf(::DiagnosticsViewModel)
 }
 
@@ -378,3 +379,4 @@ private const val TOKEN_BASE_URL = "https://oauth2.googleapis.com/"
 private const val USER_INFO_BASE_URL = "https://www.googleapis.com/"
 private const val REPORTING_BASE_URL = "https://playdeveloperreporting.googleapis.com/"
 private const val PUBLISHER_BASE_URL = "https://androidpublisher.googleapis.com/"
+private const val PRIVACY_POLICY_URL = "https://tomasrepcik.dev/shipwing/privacy-policy"

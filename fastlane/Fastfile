@@ -23,11 +23,10 @@ platform :android do
       json_key_data: play_service_account,
       track: "internal",
       release_status: "draft",
+      metadata_path: File.expand_path("../build/google-play/metadata", __dir__),
+      sync_image_upload: true,
       skip_upload_apk: true,
-      skip_upload_metadata: true,
-      skip_upload_changelogs: true,
-      skip_upload_images: true,
-      skip_upload_screenshots: true
+      skip_upload_changelogs: true
     )
   end
 end

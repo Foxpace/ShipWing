@@ -29,6 +29,7 @@ class SettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val eraser = FakeSecureDataEraser()
+    private val policyUrl = "https://example.invalid/privacy"
     private lateinit var settings: FakeSettingsRepository
     private lateinit var sut: SettingsViewModel
     private lateinit var applicationScope: CoroutineScope
@@ -42,13 +43,26 @@ class SettingsViewModelTest {
             TestClock(Instant.EPOCH),
             applicationScope,
         )
-        sut = SettingsViewModel(settings, eraser, privacySession)
+        sut = SettingsViewModel(settings, eraser, privacySession, policyUrl)
     }
 
     @After
     fun tearDown() {
         applicationScope.cancel()
     }
+
+    @Test
+    fun `Given a privacy policy when opened then the browser receives its URL`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            val expected = SettingsEffect.OpenPrivacyPolicy(policyUrl)
+
+            // WHEN
+            sut.onAction(SettingsAction.OpenPrivacyPolicy)
+
+            // THEN
+            assertEquals(expected, sut.effects.first())
+        }
 
     @Test
     fun `Given settings when cellular and theme change then state reflects both actions`() =

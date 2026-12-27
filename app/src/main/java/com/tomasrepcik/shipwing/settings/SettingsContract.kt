@@ -15,10 +15,13 @@ enum class EraseState { IDLE, AWAITING_CONFIRMATION, ERASING }
 
 sealed interface SettingsAction {
     sealed interface Change : SettingsAction
+    sealed interface Open : SettingsAction
     data object BackClicked : SettingsAction
-    data object OpenAccounts : SettingsAction
-    data object OpenIntroduction : SettingsAction
-    data object OpenDiagnostics : SettingsAction
+    data object OpenAccounts : Open
+    data object OpenIntroduction : Open
+    data object OpenPrivacyPolicy : Open
+    data object PrivacyPolicyUnavailable : SettingsAction
+    data object OpenDiagnostics : Open
     data object ScreenOpened : SettingsAction
     data object RetryClicked : SettingsAction
     data object NoticeShown : SettingsAction
@@ -38,6 +41,14 @@ sealed interface SettingsEffect {
     data object NavigateToAccounts : Navigation
     data object NavigateToIntroduction : Navigation
     data object NavigateToDiagnostics : Navigation
+    data class OpenPrivacyPolicy(val url: String) : SettingsEffect
     data class AuthenticatePrivacyLockChange(val enabled: Boolean) : SettingsEffect
     data object RestartAfterErase : SettingsEffect
+}
+
+internal fun SettingsAction.Open.destination(privacyPolicyUrl: String): SettingsEffect = when (this) {
+    SettingsAction.OpenAccounts -> SettingsEffect.NavigateToAccounts
+    SettingsAction.OpenIntroduction -> SettingsEffect.NavigateToIntroduction
+    SettingsAction.OpenDiagnostics -> SettingsEffect.NavigateToDiagnostics
+    SettingsAction.OpenPrivacyPolicy -> SettingsEffect.OpenPrivacyPolicy(privacyPolicyUrl)
 }

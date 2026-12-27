@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.platform.UserNotice
 import com.tomasrepcik.shipwing.platform.createUiText
 import com.tomasrepcik.shipwing.platform.recordFailure
 import com.tomasrepcik.shipwing.platform.toUserNotice
@@ -21,6 +22,7 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val secureDataEraser: SecureDataEraser,
     private val privacySession: PrivacySession,
+    private val privacyPolicyUrl: String,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -32,9 +34,10 @@ class SettingsViewModel(
     fun onAction(action: SettingsAction) {
         when (action) {
             SettingsAction.BackClicked -> sendEffect(SettingsEffect.NavigateBack)
-            SettingsAction.OpenAccounts -> sendEffect(SettingsEffect.NavigateToAccounts)
-            SettingsAction.OpenIntroduction -> sendEffect(SettingsEffect.NavigateToIntroduction)
-            SettingsAction.OpenDiagnostics -> sendEffect(SettingsEffect.NavigateToDiagnostics)
+            is SettingsAction.Open -> sendEffect(action.destination(privacyPolicyUrl))
+            SettingsAction.PrivacyPolicyUnavailable -> _state.update {
+                it.copy(notice = UserNotice(createUiText(R.string.settings_privacy_policy_unavailable)))
+            }
             SettingsAction.ScreenOpened -> observeSettings()
             SettingsAction.RetryClicked -> retryObservation()
             SettingsAction.NoticeShown -> _state.update { currentState -> currentState.copy(notice = null) }
