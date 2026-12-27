@@ -3,16 +3,11 @@ package com.tomasrepcik.shipwing.settings
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.settings.ShipWingSettings
-import com.tomasrepcik.shipwing.settings.PRIVACY_LOCK_TIMEOUT_MILLIS
-import com.tomasrepcik.shipwing.settings.PrivacySession
 import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
-import java.time.Clock
+import com.tomasrepcik.shipwing.testing.TestClock
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent as advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,16 +17,41 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PrivacySessionTest {
     @Test
-    fun `Given a stale persisted background time when started then the session restores locked state`() = runTest {
+    fun `Given slow startup when backgrounded for ten minutes then foreground requires authentication`() = runTest {
         // GIVEN
         val settings = enabledSettings()
-        settings.backgroundedResult = AppResult.Success(1_000L)
-        val clock = MutableClock(1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS)
+        val slowSettings = object : SettingsRepository by settings {
+            override suspend fun settings(): AppResult<ShipWingSettings> {
+                kotlinx.coroutines.yield()
+                return settings.settings()
+            }
+        }
+        val clock = TestClock(1_000L)
+        val sut = PrivacySession(slowSettings, clock, backgroundScope)
+        sut.start()
+        sut.unlockAfterAuthentication()
+
+        // WHEN
+        sut.applicationEnteredBackground()
+        clock.now = clock.now.plusMillis(PRIVACY_LOCK_TIMEOUT_MILLIS)
+        sut.applicationEnteredForeground()
+        runCurrent()
+
+        // THEN
+        assertEquals(1_000L, settings.recordedBackgroundedAt)
+        assertTrue(sut.state.value.isLocked)
+    }
+
+    @Test
+    fun `Given a stale persisted background time when started then the session restores locked state`() = runTest {
+        // GIVEN
+        val settings = enabledSettings(backgroundedAt = 1_000L)
+        val clock = TestClock(1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS)
         val sut = PrivacySession(settings, clock, backgroundScope)
 
         // WHEN
         sut.start()
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertTrue(sut.state.value.isReady)
@@ -43,17 +63,17 @@ class PrivacySessionTest {
     fun `Given an enabled unlocked session when ten background minutes pass then foregrounding locks it`() = runTest {
         // GIVEN
         val settings = enabledSettings()
-        val clock = MutableClock(1_000L)
+        val clock = TestClock(1_000L)
         val sut = PrivacySession(settings, clock, backgroundScope)
         sut.start()
-        advanceUntilIdle()
+        runCurrent()
         sut.applicationEnteredBackground()
-        advanceUntilIdle()
+        runCurrent()
 
         // WHEN
-        clock.epochMillis = 1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS
+        clock.now = Instant.ofEpochMilli(1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS)
         sut.applicationEnteredForeground()
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertTrue(sut.state.value.isLocked)
@@ -65,17 +85,17 @@ class PrivacySessionTest {
     fun `Given less than ten background minutes when foregrounded then the session stays unlocked`() = runTest {
         // GIVEN
         val settings = enabledSettings()
-        val clock = MutableClock(1_000L)
+        val clock = TestClock(1_000L)
         val sut = PrivacySession(settings, clock, backgroundScope)
         sut.start()
-        advanceUntilIdle()
+        runCurrent()
         sut.applicationEnteredBackground()
-        advanceUntilIdle()
+        runCurrent()
 
         // WHEN
-        clock.epochMillis = 1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS - 1L
+        clock.now = Instant.ofEpochMilli(1_000L + PRIVACY_LOCK_TIMEOUT_MILLIS - 1L)
         sut.applicationEnteredForeground()
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertFalse(sut.state.value.isLocked)
@@ -86,17 +106,17 @@ class PrivacySessionTest {
         runTest {
             // GIVEN
             val settings = enabledSettings()
-            val clock = MutableClock(2_000L)
+            val clock = TestClock(2_000L)
             val sut = PrivacySession(settings, clock, backgroundScope)
             sut.start()
-            advanceUntilIdle()
+            runCurrent()
             sut.applicationEnteredBackground()
-            advanceUntilIdle()
+            runCurrent()
 
             // WHEN
-            clock.epochMillis = 1_000L
+            clock.now = Instant.ofEpochMilli(1_000L)
             sut.applicationEnteredForeground()
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(sut.state.value.isLocked)
@@ -106,14 +126,13 @@ class PrivacySessionTest {
     fun `Given a locked session when authentication succeeds then it unlocks`() = runTest {
         // GIVEN
         val settings = enabledSettings()
-        settings.backgroundedResult = AppResult.Success(0L)
-        val sut = PrivacySession(settings, MutableClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
+        val sut = PrivacySession(settings, TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
         sut.start()
-        advanceUntilIdle()
+        runCurrent()
 
         // WHEN
         sut.unlockAfterAuthentication()
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertFalse(sut.state.value.isLocked)
@@ -124,15 +143,14 @@ class PrivacySessionTest {
         runTest {
             // GIVEN
             val settings = enabledSettings()
-            settings.backgroundedResult = AppResult.Success(0L)
-            val sut = PrivacySession(settings, MutableClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
+            val sut = PrivacySession(settings, TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
             sut.start()
-            advanceUntilIdle()
+            runCurrent()
 
             // WHEN
             val disableResult = sut.changePrivacyLockAfterAuthentication(false)
             val enableResult = sut.changePrivacyLockAfterAuthentication(true)
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(disableResult is AppResult.Success)
@@ -148,11 +166,11 @@ class PrivacySessionTest {
             // GIVEN
             val error = AppError(AppErrorCode.STORAGE, "settings unavailable")
             val settings = FakeSettingsRepository(initialSettings = AppResult.Failure(error))
-            val sut = PrivacySession(settings, MutableClock(0L), backgroundScope)
+            val sut = PrivacySession(settings, TestClock(0L), backgroundScope)
 
             // WHEN
             sut.start()
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(sut.state.value.isReady)
@@ -164,15 +182,14 @@ class PrivacySessionTest {
     fun `Given background persistence fails when backgrounded then the session exposes the failure`() = runTest {
         // GIVEN
         val error = AppError(AppErrorCode.STORAGE, "timestamp unavailable")
-        val settings = enabledSettings()
-        settings.recordBackgroundedResult = AppResult.Failure(error)
-        val sut = PrivacySession(settings, MutableClock(1_000L), backgroundScope)
+        val settings = enabledSettings(write = AppResult.Failure(error))
+        val sut = PrivacySession(settings, TestClock(1_000L), backgroundScope)
         sut.start()
-        advanceUntilIdle()
+        runCurrent()
 
         // WHEN
         sut.applicationEnteredBackground()
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertEquals(error, sut.state.value.error)
@@ -182,29 +199,44 @@ class PrivacySessionTest {
     fun `Given repeated start calls when the session is already running then settings has one collector`() = runTest {
         // GIVEN
         val settings = enabledSettings()
-        val sut = PrivacySession(settings, MutableClock(0L), backgroundScope)
+        val sut = PrivacySession(settings, TestClock(0L), backgroundScope)
 
         // WHEN
         repeat(3) { sut.start() }
-        advanceUntilIdle()
+        runCurrent()
 
         // THEN
         assertEquals(1, settings.observeSettingsCalls)
         assertEquals(1, settings.consumeBackgroundedCalls)
     }
 
-    private fun enabledSettings() = FakeSettingsRepository(
+    @Test
+    fun `Given a locked session when backgrounded and restarted then authentication is still required`() = runTest {
+        // GIVEN
+        val settings = enabledSettings()
+        val clock = TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS)
+        val session = PrivacySession(settings, clock, backgroundScope)
+        session.start()
+        runCurrent()
+        assertTrue(session.state.value.isLocked)
+
+        // WHEN
+        session.applicationEnteredBackground()
+        runCurrent()
+        val restarted = PrivacySession(settings, clock, backgroundScope)
+        restarted.start()
+        runCurrent()
+
+        // THEN
+        assertTrue(restarted.state.value.isLocked)
+    }
+
+    private fun enabledSettings(
+        backgroundedAt: Long = 0L,
+        write: AppResult<Unit> = AppResult.Success(Unit),
+    ) = FakeSettingsRepository(
+        backgroundedAt = backgroundedAt,
+        recordBackgroundedResult = write,
         initialSettings = AppResult.Success(ShipWingSettings(privacyLockEnabled = true)),
     )
-}
-
-private class MutableClock(
-    var epochMillis: Long,
-    private val zoneId: ZoneId = ZoneOffset.UTC,
-) : Clock() {
-    override fun getZone(): ZoneId = zoneId
-
-    override fun withZone(zone: ZoneId): Clock = MutableClock(epochMillis, zone)
-
-    override fun instant(): Instant = Instant.ofEpochMilli(epochMillis)
 }

@@ -4,12 +4,10 @@
 /gradlew.bat
 /gradle/wrapper/gradle-wrapper.jar
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+.idea/*
+!/.idea/inspectionProfiles/
+app/.idea/
+.kotlin
 .DS_Store
 /build
 /captures

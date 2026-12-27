@@ -1,16 +1,23 @@
 package com.tomasrepcik.shipwing.notifications
 
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
-import com.tomasrepcik.shipwing.storeapps.TrackType
+import com.tomasrepcik.shipwing.storeapps.StoreAppDetails
 
 data class StoreAppBuildNotification(
     val key: StoreAppBuildId,
-    val storeAppPackageId: StoreAppPackageId,
     val storeAppName: String,
     val accountLabel: String,
-    val track: String,
-    val trackType: TrackType,
     val releaseName: String,
-    val versionCode: Long,
-)
+) {
+    val track get() = key.track
+    val versionCode get() = key.versionCode
+    val storeAppPackageId get() = key.storeAppPackageId
+}
+
+internal fun StoreAppDetails.notificationFor(key: StoreAppBuildId): StoreAppBuildNotification? {
+    val installed = app?.installedVersionCode ?: return null
+    if (key.versionCode <= installed || key.track != latestBuild?.track) return null
+    return builds.firstOrNull { it.id == key && !it.isManualLookup && !it.isUnlisted }?.let { build ->
+        StoreAppBuildNotification(key, build.storeAppName, build.accountLabel, build.releaseName)
+    }
+}

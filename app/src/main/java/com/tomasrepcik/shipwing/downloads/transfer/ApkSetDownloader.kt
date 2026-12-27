@@ -1,13 +1,13 @@
 package com.tomasrepcik.shipwing.downloads.transfer
 
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
+import com.tomasrepcik.shipwing.platform.network.googleBodyResult
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import com.tomasrepcik.shipwing.storeapps.googleplay.AuthorizedGooglePlayClient
-import com.tomasrepcik.shipwing.downloads.transfer.ApkDownloadService
 
 internal class ApkSetDownloader(
     private val remoteApkDownloads: ApkDownloadService,
@@ -28,24 +28,18 @@ internal class ApkSetDownloader(
     }
 
     private suspend fun downloadApkFiles(
-        storeAppBuild: StoreAppBuild,
-        storedApkFileMetadata: StoredApkFileMetadata,
-        onDownloadedBytesChanged: (Long) -> Unit,
+        build: StoreAppBuild,
+        metadata: StoredApkFileMetadata,
+        onProgress: (Long) -> Unit,
     ): AppResult<DownloadedApkFiles> {
-        val downloadedApkFileKeys = mutableListOf<StoredApkFileKey>()
-        var completed = false
-        return try {
-            val downloadResult = downloadApkSet(
-                storeAppBuild,
-                storedApkFileMetadata,
-                downloadedApkFileKeys,
-                onDownloadedBytesChanged,
-            )
-            completed = downloadResult is AppResult.Success
-            downloadResult
+        val files = mutableListOf<StoredApkFileKey>()
+        var result: AppResult<DownloadedApkFiles>? = null
+        try {
+            result = downloadApkSet(build, metadata, files, onProgress)
         } finally {
-            if (!completed) deleteApkFiles(downloadedApkFileKeys)
+            if (result !is AppResult.Success) deleteApkFiles(files)
         }
+        return result
     }
 
     private suspend fun downloadApkSet(
@@ -57,11 +51,11 @@ internal class ApkSetDownloader(
         var totalDownloadedBytes = 0L
 
         for (remoteApkDownloadUrl in storeAppBuild.apkDownloadUrls) {
-            val remoteApkDownloadResult = authorizedGooglePlay.execute(
+            val remoteApkDownloadResult = authorizedGooglePlay.executeResult(
                 accountId = storeAppBuild.storeAppPackageId.accountId,
                 operation = "APK download",
             ) { authorization ->
-                remoteApkDownloads.download(remoteApkDownloadUrl, authorization)
+                remoteApkDownloads.download(remoteApkDownloadUrl, authorization).googleBodyResult("APK download")
             }
             if (remoteApkDownloadResult is AppResult.Failure) return remoteApkDownloadResult
 

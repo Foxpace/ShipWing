@@ -13,22 +13,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.toUserMessage
+import com.tomasrepcik.shipwing.accounts.AccountType
+import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.design.AppTile
+import com.tomasrepcik.shipwing.platform.design.ErrorDetailsDialog
 import com.tomasrepcik.shipwing.platform.design.ShipWingCard
 import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
 import com.tomasrepcik.shipwing.platform.design.resolveLocalizedText
-import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingUiState
+import com.tomasrepcik.shipwing.platform.toDiagnosticIssue
+import com.tomasrepcik.shipwing.platform.toUserMessage
 
 @Composable
 internal fun GoogleAccountOption(
-    isSaving: Boolean,
+    state: OnboardingUiState,
     onConnect: () -> Unit,
 ) {
     ShipWingCard(Modifier.fillMaxWidth()) {
@@ -37,24 +45,40 @@ internal fun GoogleAccountOption(
             verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
         ) {
             AccountOptionHeader(
-                tileLabel = "G",
                 title = stringResource(R.string.onboarding_google_account),
-                description = stringResource(R.string.onboarding_google_description),
                 icon = Icons.Outlined.AccountCircle,
             )
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = onConnect,
-                enabled = !isSaving,
+                enabled = !state.isBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     stringResource(
-                        if (isSaving) R.string.action_authorizing else R.string.action_continue_with_google,
+                        if (state.isSaving && state.accountType == AccountType.GOOGLE) {
+                            R.string.action_authorizing
+                        } else R.string.action_continue_with_google,
                     ),
                 )
             }
+            if (state.accountType == AccountType.GOOGLE) state.error?.let { AccountError(it) }
         }
     }
+}
+
+@Composable
+private fun AccountError(error: AppError) {
+    var showDetails by remember(error) { mutableStateOf(false) }
+    Text(
+        error.toUserMessage().resolveLocalizedText(),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    TextButton(onClick = { showDetails = true }) {
+        Text(stringResource(R.string.diagnostics_view_error_details))
+    }
+    if (showDetails) ErrorDetailsDialog(error.toDiagnosticIssue()) { showDetails = false }
 }
 
 @Composable
@@ -70,9 +94,7 @@ internal fun ServiceAccountOption(
             verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
         ) {
             AccountOptionHeader(
-                tileLabel = "S",
                 title = stringResource(R.string.onboarding_service_account),
-                description = stringResource(R.string.onboarding_service_description),
                 icon = Icons.Outlined.Key,
             )
             OutlinedTextField(
@@ -81,23 +103,26 @@ internal fun ServiceAccountOption(
                 label = { Text(stringResource(R.string.onboarding_credential_json)) },
                 minLines = 6,
                 modifier = Modifier.fillMaxWidth(),
-                supportingText = state.error?.let { visibleError ->
-                    { Text(visibleError.toUserMessage().resolveLocalizedText()) }
-                },
+                enabled = !state.isBusy,
             )
+            if (state.accountType == AccountType.SERVICE_ACCOUNT) state.error?.let { AccountError(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = onChooseFile,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.action_choose_file))
                 }
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = onImport,
-                    enabled = state.serviceAccountJson.isNotBlank() && !state.isSaving,
+                    enabled = state.serviceAccountJson.isNotBlank() && !state.isBusy,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(stringResource(if (state.isSaving) R.string.action_saving else R.string.action_import))
+                    val saving = state.isSaving && state.accountType == AccountType.SERVICE_ACCOUNT
+                    Text(stringResource(if (saving) R.string.action_saving else R.string.action_import))
                 }
             }
         }
@@ -106,20 +131,15 @@ internal fun ServiceAccountOption(
 
 @Composable
 private fun AccountOptionHeader(
-    tileLabel: String,
     title: String,
-    description: String,
     icon: ImageVector,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AppTile(tileLabel, icon = icon)
-        Column(Modifier.weight(1f).padding(start = ShipWingSpacing.item)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        AppTile(icon)
+        Text(
+            title,
+            modifier = Modifier.weight(1f).padding(start = ShipWingSpacing.item),
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }

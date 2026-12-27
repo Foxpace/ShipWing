@@ -24,6 +24,7 @@ internal fun AccountRemovalConfirmation(
         text = { Text(account.type.removalMessage()) },
         confirmButton = {
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
             ) {

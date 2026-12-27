@@ -11,13 +11,9 @@ import com.tomasrepcik.shipwing.accounts.Account
 import com.tomasrepcik.shipwing.accounts.AccountType
 import com.tomasrepcik.shipwing.platform.security.DataEncryption
 import com.tomasrepcik.shipwing.platform.security.EncryptionKey
-import com.tomasrepcik.shipwing.accounts.storage.AccountDao
-import com.tomasrepcik.shipwing.accounts.storage.AccountEntity
-import com.tomasrepcik.shipwing.accounts.storage.toDomain
 import com.tomasrepcik.shipwing.accounts.AccountCredential
 import com.tomasrepcik.shipwing.accounts.AccountRepository
 import java.nio.charset.StandardCharsets
-import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -28,7 +24,6 @@ internal class RoomAccountRepository(
     private val localAccounts: AccountDao,
     private val dataEncryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
-    private val clock: Clock,
 ) : AccountRepository {
     private val credentialCodec = AccountCredentialCodec()
 
@@ -48,9 +43,9 @@ internal class RoomAccountRepository(
         }
     }
 
-    override suspend fun saveGoogleAccount(email: String, accessToken: String): AppResult<AccountId> =
+    override suspend fun saveGoogleAccount(email: String): AppResult<AccountId> =
         withContext(dispatchers.io) {
-            when (val parsedCredentialResult = credentialCodec.createGoogle(email, accessToken)) {
+            when (val parsedCredentialResult = credentialCodec.createGoogle(email)) {
                 is AppResult.Success -> persist(AccountType.GOOGLE, parsedCredentialResult.value)
                 is AppResult.Failure -> parsedCredentialResult
             }
@@ -75,45 +70,42 @@ internal class RoomAccountRepository(
                     DataEncryption.encodeAssociatedData(accountId.value),
                 )
             ) {
-                is AppResult.Success -> credentialCodec.decode(decryptedCredentialResult.value)
+                is AppResult.Success -> readCredential(localAccountEntity, decryptedCredentialResult.value)
                 is AppResult.Failure -> decryptedCredentialResult
             }
         }
 
-    override suspend fun updateLabel(accountId: AccountId, label: String): AppResult<Unit> =
-        withContext(dispatchers.io) {
-            if (label.isBlank()) {
-                AppResult.Failure(AppError(AppErrorCode.VALIDATION, "Account label is blank"))
-            } else {
-                runSuspendAsAppResult(::mapAccountStorageError) {
-                    localAccounts.updateLabel(accountId.value, label.trim())
-                }
-            }
+    private suspend fun readCredential(account: AccountEntity, plaintext: ByteArray): AppResult<AccountCredential> {
+        val encoded = try {
+            plaintext.decodeToString()
+        } finally {
+            plaintext.fill(0)
         }
+        val credential = AccountCredential.decode(encoded)
+        val google = (credential as? AppResult.Success)?.value as? AccountCredential.GoogleOAuth ?: return credential
+        if (encoded == google.encode()) return credential
 
-    override suspend fun disconnect(accountId: AccountId): AppResult<Unit> = withContext(dispatchers.io) {
-        runSuspendAsAppResult(::mapAccountStorageError) { localAccounts.disconnect(accountId.value) }
-    }
-
-    override suspend fun markRefreshed(accountId: AccountId): AppResult<Unit> = withContext(dispatchers.io) {
-        runSuspendAsAppResult(::mapAccountStorageError) {
-            localAccounts.markRefreshed(accountId.value, clock.millis())
+        // Rewriting older Google records drops the sign-in token without overwriting a concurrent reconnect.
+        return when (val replacement = dataEncryption.encryptCredential(AccountId(account.id), google)) {
+            is AppResult.Failure -> replacement
+            is AppResult.Success -> runSuspendAsAppResult(::mapAccountStorageError) {
+                localAccounts.replaceCredential(account.id, account.encryptedCredential, replacement.value)
+                google
+            }
         }
     }
 
     private suspend fun persist(type: AccountType, credential: AccountCredential): AppResult<AccountId> {
-        val localExistingAccount = localAccounts.accountByIdentity(type.name, credential.email)
+        val lookup = runSuspendAsAppResult(::mapAccountStorageError) {
+            localAccounts.accountByIdentity(type.name, credential.email)
+        }
+        if (lookup is AppResult.Failure) return lookup
+        val localExistingAccount = (lookup as AppResult.Success).value
         val accountId = AccountId(localExistingAccount?.id ?: createStableAccountId(type, credential.email))
         val keyPreparationResult = prepareCredentialEncryptionKey()
         if (keyPreparationResult is AppResult.Failure) return keyPreparationResult
 
-        return when (
-            val encryptedCredentialResult = dataEncryption.encrypt(
-                EncryptionKey.ACCOUNT_CREDENTIAL,
-                credential.encode().toByteArray(StandardCharsets.UTF_8),
-                DataEncryption.encodeAssociatedData(accountId.value),
-            )
-        ) {
+        return when (val encryptedCredentialResult = dataEncryption.encryptCredential(accountId, credential)) {
             is AppResult.Failure -> encryptedCredentialResult
             is AppResult.Success -> runSuspendAsAppResult(::mapAccountStorageError) {
                 val accountToWrite = AccountEntity(
@@ -143,10 +135,20 @@ internal class RoomAccountRepository(
             }
         }
     }
+}
 
-    private fun createStableAccountId(type: AccountType, email: String): String = UUID.nameUUIDFromBytes(
-        "${type.name}|${email.lowercase()}".toByteArray(StandardCharsets.UTF_8),
-    ).toString()
+private fun createStableAccountId(type: AccountType, email: String): String = UUID.nameUUIDFromBytes(
+    "${type.name}|${email.lowercase()}".toByteArray(StandardCharsets.UTF_8),
+).toString()
+
+private fun DataEncryption.encryptCredential(accountId: AccountId, credential: AccountCredential): AppResult<String> {
+    val associatedData = DataEncryption.encodeAssociatedData(accountId.value)
+    val plaintext = credential.encode().encodeToByteArray()
+    return try {
+        encrypt(EncryptionKey.ACCOUNT_CREDENTIAL, plaintext, associatedData)
+    } finally {
+        plaintext.fill(0)
+    }
 }
 
 internal fun mapAccountStorageError(throwable: Throwable) = AppError(

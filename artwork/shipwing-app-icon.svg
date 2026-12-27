@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <rect width="108" height="108" rx="24" fill="#123564"/>
-  <path fill="#A9C7FA" d="M22 36c14 2 25 10 32 22 7-12 18-20 32-22-4 16-14 30-32 42-18-12-28-26-32-42z"/>
-  <path fill="#fff" d="M49 27h10v30h10L54 75 39 57h10z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 76 76">
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
+      <stop stop-color="#213C63"/>
+      <stop offset="1" stop-color="#091528"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="76" height="76" rx="18" fill="url(#sky)"/>
+  <path fill="#FFFFFF" d="M25,40.5L35.5,45.5V53C28.5,52.5 25,48.5 23.8,41.5Q23.5,39.8 25,40.5Z"/>
+  <path fill="#FFFFFF" d="M27,54Q30.5,56 35.5,56V63.5Q28,62 26,55Q25.6,53.3 27,54Z"/>
+  <path fill="#FFFFFF" d="M83,40.5L72.5,45.5V53C79.5,52.5 83,48.5 84.2,41.5Q84.5,39.8 83,40.5Z"/>
+  <path fill="#FFFFFF" d="M81,54Q77.5,56 72.5,56V63.5Q80,62 82,55Q82.4,53.3 81,54Z"/>
+  <path fill="#ADFFDC" d="M39.5,44L52,37.5Q54,36.5 56,37.5L68.5,44L54,51.5Z"/>
+  <path fill="#38E0C0" d="M38.5,47L52.5,54.3V71L40.5,64.7Q38.5,63.7 38.5,61.5Z"/>
+  <path fill="#409DFF" d="M69.5,47L55.5,54.3V71L67.5,64.7Q69.5,63.7 69.5,61.5Z"/>
 </svg>

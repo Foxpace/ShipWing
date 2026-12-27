@@ -1,20 +1,18 @@
 package com.tomasrepcik.shipwing.settings
 
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.settings.ShipWingSettings
-import com.tomasrepcik.shipwing.settings.SettingsRepository
+import com.tomasrepcik.shipwing.platform.recordFailure
 import java.time.Clock
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-@Suppress("TooManyFunctions")
 class PrivacySession(
     private val settingsRepository: SettingsRepository,
     private val clock: Clock,
@@ -23,67 +21,54 @@ class PrivacySession(
     private val mutableState = MutableStateFlow(PrivacySessionState())
     val state: StateFlow<PrivacySessionState> = mutableState.asStateFlow()
 
-    private val started = AtomicBoolean(false)
-    private val events = Channel<PrivacySessionEvent>(Channel.UNLIMITED)
+    // Take the lock in callback order, even while restoring the previous session from Room.
+    private val transitions = Mutex()
     private var backgroundedAtEpochMillis: Long? = null
     private var startupFailed = false
 
-    fun start() {
-        if (!started.compareAndSet(false, true)) return
+    fun start() = transition { }
 
-        events.trySend(PrivacySessionEvent.Started)
-        applicationScope.launch { processEvents() }
-        applicationScope.launch {
-            settingsRepository.observeSettings().collect { settingsResult ->
-                events.send(PrivacySessionEvent.SettingsObserved(settingsResult))
+    fun applicationEnteredBackground() {
+        val backgroundedAt = clock.millis()
+        transition { recordApplicationBackgrounded(backgroundedAt) }
+    }
+
+    fun applicationEnteredForeground() = transition { evaluateApplicationForegrounded() }
+
+    fun unlockAfterAuthentication() = transition {
+        mutableState.update { it.copy(isLocked = false) }
+    }
+
+    private fun transition(change: suspend () -> Unit) {
+        applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            transitions.withLock {
+                restoreIfNeeded()
+                change()
             }
         }
     }
 
-    fun applicationEnteredBackground() {
-        start()
-        events.trySend(PrivacySessionEvent.ApplicationEnteredBackground)
-    }
-
-    fun applicationEnteredForeground() {
-        start()
-        events.trySend(PrivacySessionEvent.ApplicationEnteredForeground)
-    }
-
-    fun unlockAfterAuthentication() {
-        start()
-        events.trySend(PrivacySessionEvent.AuthenticationSucceeded)
-    }
-
-    suspend fun changePrivacyLockAfterAuthentication(enabled: Boolean): AppResult<Unit> {
-        start()
-        val completion = CompletableDeferred<AppResult<Unit>>()
-        events.send(PrivacySessionEvent.AuthenticatedPrivacyLockChange(enabled, completion))
-        return completion.await()
-    }
-
-    private suspend fun processEvents() {
-        for (event in events) {
-            when (event) {
-                PrivacySessionEvent.Started -> initialize()
-                is PrivacySessionEvent.SettingsObserved -> applyObservedSettings(event.result)
-                PrivacySessionEvent.ApplicationEnteredBackground -> recordApplicationBackgrounded()
-                PrivacySessionEvent.ApplicationEnteredForeground -> evaluateApplicationForegrounded()
-                PrivacySessionEvent.AuthenticationSucceeded -> unlock()
-                is PrivacySessionEvent.AuthenticatedPrivacyLockChange -> changePrivacyLock(event)
+    private suspend fun restoreIfNeeded() {
+        if (state.value.isReady) return
+        initialize()
+        applicationScope.launch {
+            settingsRepository.observeSettings().collect { settings ->
+                transitions.withLock { applyObservedSettings(settings) }
             }
         }
     }
 
     private suspend fun initialize() {
-        val localSettingsResult = settingsRepository.settings()
+        val localSettingsResult = settingsRepository.settings().recordFailure("restorePrivacySettings")
         if (localSettingsResult is AppResult.Failure) {
-            failStartup(localSettingsResult)
+            startupFailed = true
+            mutableState.value = PrivacySessionState(isReady = true, isLocked = true, error = localSettingsResult.error)
             return
         }
 
         val localSettings = (localSettingsResult as AppResult.Success).value
         val localBackgroundedAtResult = settingsRepository.consumePrivacyBackgroundedAt()
+            .recordFailure("restorePrivacySession")
         if (localBackgroundedAtResult is AppResult.Failure) {
             mutableState.value = PrivacySessionState(
                 isReady = true,
@@ -96,23 +81,16 @@ class PrivacySession(
         }
 
         val localBackgroundedAt = (localBackgroundedAtResult as AppResult.Success).value
-        backgroundedAtEpochMillis = null
-        startupFailed = false
+        val needsAuthentication = localBackgroundedAt == null || clock.hasTimedOut(localBackgroundedAt)
         mutableState.value = PrivacySessionState(
             isReady = true,
             settings = localSettings,
-            isLocked = shouldPrivacyLock(localSettings, localBackgroundedAt, clock.millis()),
+            isLocked = localSettings.privacyLockEnabled && needsAuthentication,
         )
     }
 
-    private fun failStartup(failure: AppResult.Failure) {
-        startupFailed = true
-        mutableState.update { currentState ->
-            currentState.copy(isReady = true, isLocked = true, error = failure.error)
-        }
-    }
-
     private fun applyObservedSettings(settingsResult: AppResult<ShipWingSettings>) {
+        settingsResult.recordFailure("observePrivacySettings")
         when (settingsResult) {
             is AppResult.Success -> mutableState.update { currentState ->
                 currentState.copy(
@@ -127,13 +105,13 @@ class PrivacySession(
         }
     }
 
-    private suspend fun recordApplicationBackgrounded() {
-        val currentSettings = mutableState.value.settings
-        if (!mutableState.value.isReady || !currentSettings.privacyLockEnabled) return
+    private suspend fun recordApplicationBackgrounded(backgroundedAt: Long) {
+        val current = mutableState.value
+        if (current.isLocked || !current.settings.privacyLockEnabled) return
 
-        val backgroundedAt = clock.millis()
         backgroundedAtEpochMillis = backgroundedAt
-        when (val writeResult = settingsRepository.setPrivacyBackgroundedAt(backgroundedAt)) {
+        when (val writeResult = settingsRepository.setPrivacyBackgroundedAt(backgroundedAt)
+            .recordFailure("savePrivacySession")) {
             is AppResult.Success -> Unit
             is AppResult.Failure -> mutableState.update { currentState ->
                 currentState.copy(error = writeResult.error)
@@ -143,74 +121,38 @@ class PrivacySession(
 
     private suspend fun evaluateApplicationForegrounded() {
         val currentState = mutableState.value
-        if (!currentState.isReady) return
 
-        val shouldLock = shouldPrivacyLock(
-            currentState.settings,
-            backgroundedAtEpochMillis,
-            clock.millis(),
-        )
+        val backgroundedAt = backgroundedAtEpochMillis ?: return
         backgroundedAtEpochMillis = null
-
-        when (val consumeResult = settingsRepository.consumePrivacyBackgroundedAt()) {
-            is AppResult.Success -> mutableState.update { stateBeforeForeground ->
-                stateBeforeForeground.copy(
-                    isLocked = stateBeforeForeground.isLocked || shouldLock,
-                    error = if (startupFailed) stateBeforeForeground.error else null,
-                )
-            }
-            is AppResult.Failure -> mutableState.update { stateBeforeForeground ->
-                stateBeforeForeground.copy(
-                    isLocked = stateBeforeForeground.isLocked || shouldLock,
-                    error = consumeResult.error,
-                )
-            }
+        if (currentState.settings.privacyLockEnabled && clock.hasTimedOut(backgroundedAt)) {
+            mutableState.update { it.copy(isLocked = true) }
         }
+
+        val result = settingsRepository.consumePrivacyBackgroundedAt().recordFailure("restorePrivacySession")
+        if (result is AppResult.Failure) mutableState.update { it.copy(error = result.error) }
     }
 
-    private fun unlock() {
-        mutableState.update { currentState -> currentState.copy(isLocked = false) }
-    }
-
-    private suspend fun changePrivacyLock(event: PrivacySessionEvent.AuthenticatedPrivacyLockChange) {
-        val changeResult = settingsRepository.setPrivacyLock(event.enabled)
-        if (changeResult is AppResult.Success) {
-            mutableState.update { currentState ->
-                currentState.copy(
-                    settings = currentState.settings.copy(privacyLockEnabled = event.enabled),
-                    isLocked = currentState.isLocked && event.enabled,
+    suspend fun changePrivacyLockAfterAuthentication(enabled: Boolean): AppResult<Unit> = transitions.withLock {
+        restoreIfNeeded()
+        val change = settingsRepository.setPrivacyLock(enabled)
+        mutableState.update { current ->
+            when (change) {
+                is AppResult.Success -> current.copy(
+                    settings = current.settings.copy(privacyLockEnabled = enabled),
+                    isLocked = current.isLocked && enabled,
                     error = null,
                 )
-            }
-        } else {
-            mutableState.update { currentState ->
-                currentState.copy(error = (changeResult as AppResult.Failure).error)
+                is AppResult.Failure -> current.copy(error = change.error)
             }
         }
-        event.completion.complete(changeResult)
+        change
     }
 
-    private fun shouldPrivacyLock(
-        settings: ShipWingSettings,
-        backgroundedAtEpochMillis: Long?,
-        nowEpochMillis: Long,
-    ): Boolean {
-        if (!settings.privacyLockEnabled || backgroundedAtEpochMillis == null) return false
-        val elapsed = nowEpochMillis - backgroundedAtEpochMillis
-        return elapsed < 0L || elapsed >= PRIVACY_LOCK_TIMEOUT_MILLIS
-    }
 }
 
-private sealed interface PrivacySessionEvent {
-    data object Started : PrivacySessionEvent
-    data class SettingsObserved(val result: AppResult<ShipWingSettings>) : PrivacySessionEvent
-    data object ApplicationEnteredBackground : PrivacySessionEvent
-    data object ApplicationEnteredForeground : PrivacySessionEvent
-    data object AuthenticationSucceeded : PrivacySessionEvent
-    data class AuthenticatedPrivacyLockChange(
-        val enabled: Boolean,
-        val completion: CompletableDeferred<AppResult<Unit>>,
-    ) : PrivacySessionEvent
+private fun Clock.hasTimedOut(backgroundedAt: Long): Boolean {
+    val elapsed = millis() - backgroundedAt
+    return elapsed !in 0L..<PRIVACY_LOCK_TIMEOUT_MILLIS
 }
 
 const val PRIVACY_LOCK_TIMEOUT_MILLIS = 10 * 60 * 1_000L

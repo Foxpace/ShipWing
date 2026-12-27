@@ -1,11 +1,12 @@
 package com.tomasrepcik.shipwing.accounts.manage
 
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.accounts.AccountDataRemover
+import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
+import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.testing.AppInstallationFixture
 import com.tomasrepcik.shipwing.testing.FakeAccountRepository
-import com.tomasrepcik.shipwing.testing.FakeDownloadRepository
+import com.tomasrepcik.shipwing.testing.FakeGoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.testing.MainDispatcherRule
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,14 +28,10 @@ class AccountsViewModelBehaviorTest {
         accounts,
         RemoveAccountUseCase(
             accounts,
-            object : GoogleAuthorizationRepository {
-                override suspend fun loadEmailAddress(accessToken: String): AppResult<String> = error("Not used")
-                override suspend fun refreshAccessToken(email: String): AppResult<String> = error("Not used")
-                override suspend fun revoke(email: String) = AppResult.Success(Unit)
-            },
-            FakeDownloadRepository(),
+            FakeGoogleAuthorizationRepository(),
+            AppInstallationFixture(mainDispatcherRule.dispatcher).useCase,
             object : AccountDataRemover {
-                override suspend fun removeAccountData(accountId: com.tomasrepcik.shipwing.accounts.AccountId) =
+                override suspend fun removeAccountData(accountId: AccountId) =
                     AppResult.Success(Unit)
             },
         ),

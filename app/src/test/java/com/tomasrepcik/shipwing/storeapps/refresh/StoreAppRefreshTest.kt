@@ -1,7 +1,8 @@
 package com.tomasrepcik.shipwing.storeapps.refresh
 
-import com.tomasrepcik.shipwing.storeapps.BuildState
+import com.tomasrepcik.shipwing.storeapps.ApkAvailability
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
+import com.tomasrepcik.shipwing.storeapps.UNLISTED
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildEntity
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppPackageEntity
 import com.tomasrepcik.shipwing.testing.DataFixtures
@@ -17,28 +18,6 @@ class StoreAppRefreshTest {
     @Before
     fun setUp() {
         installedVersions.clear()
-    }
-
-    @Test
-    fun `Given installed and remote versions when build state is derived then their ordering defines the state`() {
-        // GIVEN
-        val remoteAndInstalledVersions = listOf(
-            42L to null,
-            42L to 42L,
-            43L to 42L,
-            41L to 42L,
-        )
-
-        // WHEN
-        val buildStates = remoteAndInstalledVersions.map { (remoteVersion, installedVersion) ->
-            inferBuildState(remoteVersion, installedVersion)
-        }
-
-        // THEN
-        assertEquals(
-            listOf(BuildState.AVAILABLE, BuildState.INSTALLED, BuildState.UPDATE, BuildState.DOWNGRADE),
-            buildStates,
-        )
     }
 
     @Test
@@ -109,6 +88,57 @@ class StoreAppRefreshTest {
         assertEquals(123L, storeAppBuildToWrite.discoveredAtEpochMillis)
         assertEquals("certificate", storeAppBuildToWrite.expectedCertificateSha256)
         assertTrue(storeAppRefresh.summary.newStoreAppBuildIds.isEmpty())
+    }
+
+    @Test
+    fun `Given a missing lane when refreshing then only its previously listed build becomes unlisted`() {
+        // GIVEN
+        val listed = DataFixtures.storeAppBuildEntity()
+        val missing = listed.copy(track = "closed")
+        val lookup = listed.copy(track = "manual", lifecycleStatus = "available")
+        val other = listed.copy(packageName = "com.example.other")
+        val previous = listOf(listed, missing, lookup, other).associateBy { it.id() }
+
+        // WHEN
+        val updated = refresh(localStoreAppBuilds = previous)
+
+        // THEN
+        assertEquals(listOf(listed.id(), missing.id()), updated.storeAppBuildsToWrite.map { it.id() })
+        assertEquals(missing.copy(lifecycleStatus = UNLISTED), updated.storeAppBuildsToWrite.last())
+        assertTrue(updated.summary.newStoreAppBuildIds.isEmpty())
+    }
+
+    @Test
+    fun `Given a retired build when Play restores it then its first discovery and notification are preserved`() {
+        // GIVEN
+        val previous = DataFixtures.storeAppBuildEntity(discoveredAt = 123L).copy(lifecycleStatus = UNLISTED)
+
+        // WHEN
+        val updated = refresh(localStoreAppBuilds = mapOf(previous.id() to previous))
+
+        // THEN
+        val restored = updated.storeAppBuildsToWrite.single()
+        assertEquals("serving", restored.lifecycleStatus)
+        assertEquals(123L, restored.discoveredAtEpochMillis)
+        assertTrue(updated.summary.newStoreAppBuildIds.isEmpty())
+    }
+
+    @Test
+    fun `Given a rejected APK when metadata refreshes then its incompatibility and reason survive`() {
+        // GIVEN
+        val rejected = DataFixtures.storeAppBuildEntity().copy(
+            apkAvailability = ApkAvailability.INCOMPATIBLE,
+            stateExplanation = "Unsupported ABI",
+        )
+        installedVersions[DataFixtures.packageName] = 40
+
+        // WHEN
+        val refreshed = refresh(localStoreAppBuilds = mapOf(rejected.id() to rejected))
+
+        // THEN
+        val build = refreshed.storeAppBuildsToWrite.single()
+        assertEquals(ApkAvailability.INCOMPATIBLE, build.apkAvailability)
+        assertEquals(rejected.stateExplanation, build.stateExplanation)
     }
 
     private fun refresh(

@@ -5,14 +5,15 @@ import android.content.pm.PackageManager
 import androidx.core.content.pm.PackageInfoCompat
 
 interface InstalledPackageProvider {
-    fun versionCode(packageName: String): Long?
+    fun installedVersion(packageName: String): InstalledVersion?
 }
 
 class AndroidInstalledPackageProvider(context: Context) : InstalledPackageProvider {
     private val packageManager = context.applicationContext.packageManager
 
-    override fun versionCode(packageName: String): Long? = try {
-        PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
+    override fun installedVersion(packageName: String): InstalledVersion? = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        InstalledVersion(PackageInfoCompat.getLongVersionCode(info), info.versionName?.trim()?.ifEmpty { null })
     } catch (_: PackageManager.NameNotFoundException) {
         null
     }

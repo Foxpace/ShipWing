@@ -2,11 +2,6 @@ package com.tomasrepcik.shipwing.storeapps.browse
 
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationGroup
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationGroupKey
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationSort
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsUiState
-import com.tomasrepcik.shipwing.storeapps.browse.InstalledFilter
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -14,70 +9,52 @@ import org.junit.Test
 
 class ApplicationsUiStateTest {
     @Test
-    fun `Given combined store app filters when visible apps are read then only the matching package remains`() {
+    fun `Given a package query when visible apps are read then only the matching app remains`() {
         // GIVEN
-        val applicationsState = ApplicationsUiState(
-            applications = applications,
-            query = "com.example.alpha",
-            favoritesOnly = true,
-            accountFilter = ACCOUNT_A,
-            installedFilter = InstalledFilter.INSTALLED,
-            newBuildsOnly = true,
-        )
-
+        val state = ApplicationsUiState(applications = applications, query = "com.example.alpha")
         // WHEN
-        val visibleApplications = applicationsState.visibleApplications
-
+        val visible = state.visibleApplications
         // THEN
-        assertEquals(listOf(ALPHA), visibleApplications)
+        assertEquals(listOf(ALPHA), visible)
     }
 
     @Test
-    fun `Given applications with mixed update states when sorted by update then availability precedes name`() {
+    fun `Given apps from two accounts when overview groups are read then each account has alphabetical apps`() {
         // GIVEN
-        val applicationsState = ApplicationsUiState(
-            applications = applications.reversed(),
-            sort = ApplicationSort.UPDATE,
-        )
-
+        val state = ApplicationsUiState(applications = applications)
         // WHEN
-        val visibleApplications = applicationsState.visibleApplications
-
+        val groups = state.accountGroups
         // THEN
-        assertEquals(listOf(ALPHA, CHARLIE, BETA), visibleApplications)
+        assertEquals(listOf("Team A", "Team B"), groups.map { it.label })
+        assertEquals(listOf(ALPHA, CHARLIE), groups.first().apps)
+        assertEquals(listOf(BETA), groups.last().apps)
     }
 
     @Test
-    fun `Given store app group modes when labels are requested then each mode returns its domain label`() {
+    fun `Given two apps named Alpha in one account when browsing then their packages distinguish them`() {
         // GIVEN
-        val accountState = state(ApplicationGroup.ACCOUNT)
-        val installedState = state(ApplicationGroup.INSTALLED)
-        val updateState = state(ApplicationGroup.UPDATE)
-        val recentState = state(ApplicationGroup.RECENT)
+        val other = CHARLIE.copy(displayName = "Alpha")
+        val state = ApplicationsUiState(applications = listOf(ALPHA, other))
 
         // WHEN
-        val labels = listOf(
-            accountState.calculateGroupKey(ALPHA),
-            installedState.calculateGroupKey(ALPHA),
-            installedState.calculateGroupKey(CHARLIE),
-            updateState.calculateGroupKey(ALPHA),
-            recentState.calculateGroupKey(ALPHA),
-        )
+        val rows = state.visibleApplications.map(state::cardFor)
 
         // THEN
-        assertEquals(
-            listOf(
-                ApplicationGroupKey.Dynamic("Team A"),
-                ApplicationGroupKey.Installed,
-                ApplicationGroupKey.NotInstalled,
-                ApplicationGroupKey.UpdateAvailable,
-                ApplicationGroupKey.Dynamic("2026-08-10"),
-            ),
-            labels,
-        )
+        assertEquals(listOf(true, true), rows.map { it.showPackageName })
     }
 
-    private fun state(group: ApplicationGroup) = ApplicationsUiState(group = group)
+    @Test
+    fun `Given the same app name across accounts when browsing then account headings distinguish them`() {
+        // GIVEN
+        val other = BETA.copy(displayName = "Alpha")
+        val state = ApplicationsUiState(applications = listOf(ALPHA, other))
+
+        // WHEN
+        val rows = state.visibleApplications.map(state::cardFor)
+
+        // THEN
+        assertEquals(listOf(false, false), rows.map { it.showPackageName })
+    }
 
     private companion object {
         val ACCOUNT_A = AccountId("a")

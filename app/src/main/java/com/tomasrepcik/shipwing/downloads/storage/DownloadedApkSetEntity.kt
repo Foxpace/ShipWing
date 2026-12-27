@@ -2,18 +2,18 @@ package com.tomasrepcik.shipwing.downloads.storage
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.downloads.ApkSetDownload
+import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.runAsAppResult
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.downloads.ApkSetDownload
-import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -31,6 +31,7 @@ data class DownloadedApkSetEntity(
     val storedApkFileIdsJson: String,
     val expectedCertificateSha256: String?,
     val lastUsedAtEpochMillis: Long,
+    val rejected: Boolean = false,
 )
 
 internal class DownloadedApkSetEntityFactory(
@@ -68,6 +69,7 @@ fun DownloadedApkSetEntity.toDomain() = ApkSetDownload(
     totalBytes = storedBytes,
     expiresAt = Instant.ofEpochMilli(lastUsedAtEpochMillis).plus(Duration.ofDays(DOWNLOAD_RETENTION_DAYS)),
     failureMessage = null,
+    rejected = rejected,
 )
 
 fun DownloadedApkSetEntity.storedApkFileMetadata(): StoredApkFileMetadata = StoredApkFileMetadata(

@@ -18,6 +18,9 @@ interface ShipWingSettingsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(setting: ShipWingSettingEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(setting: ShipWingSettingEntity)
+
     @Query("DELETE FROM shipwing_settings WHERE `key` = :key")
     suspend fun delete(key: String)
 
@@ -35,10 +38,8 @@ interface ShipWingSettingsDao {
         """
         DELETE FROM shipwing_settings
         WHERE `key` LIKE 'application_notifications:' || :accountId || '|%'
+        OR `key` LIKE 'selected_track:' || :accountId || '|%'
         """,
     )
     suspend fun deleteForAccount(accountId: String)
-
-    @Query("DELETE FROM shipwing_settings")
-    suspend fun deleteAll()
 }

@@ -4,7 +4,7 @@
     <style name="Theme.ShipWing" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="Theme.ShipWing.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#123564</item>
+        <item name="windowSplashScreenBackground">#152946</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.ShipWing</item>
     </style>

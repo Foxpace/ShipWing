@@ -23,17 +23,17 @@ tasks.named("check").configure {
 android {
     namespace = "com.tomasrepcik.shipwing"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
         applicationId = "com.tomasrepcik.shipwing"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("shipwingVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("shipwingVersionName").getOrElse("1.0")
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.tomasrepcik.shipwing.testing.ShipWingTestRunner"
     }
 
     buildTypes {
@@ -50,6 +50,8 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets.named("test") { kotlin.directories.add("src/sharedTest/kotlin") }
+    sourceSets.named("androidTest") { kotlin.directories.add("src/sharedTest/kotlin") }
 }
 
 ksp {
@@ -84,7 +86,6 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
@@ -96,8 +97,9 @@ dependencies {
     implementation(libs.koin.androidx.workmanager)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
+    testImplementation(libs.archunit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.koin.test.junit4)
+    testImplementation(libs.kotlin.metadata)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

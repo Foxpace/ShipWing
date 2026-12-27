@@ -1,18 +1,15 @@
 package com.tomasrepcik.shipwing.downloads.storage
 
-import com.tomasrepcik.shipwing.platform.AppDiagnostics
+import com.tomasrepcik.shipwing.platform.recordFailure
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetDao
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
-import com.tomasrepcik.shipwing.downloads.storage.storedApkFileKeys
 import java.time.Clock
 import java.time.Duration
 
 internal class DownloadedApkSetCleanup(
-    private val localDownloadedApkSets: DownloadedApkSetDao,
+    private val localDownloadedApkSets: ApkSetRemovalQueries,
     private val localApkFiles: StoredApkFileStore,
     private val clock: Clock,
 ) {
@@ -42,16 +39,28 @@ internal class DownloadedApkSetCleanup(
         }
         if (expiredDownloadsResult is AppResult.Failure) return expiredDownloadsResult
 
-        val expiredDownloads = (expiredDownloadsResult as AppResult.Success).value
-        val storedApkFileKeysResult = storedApkFileKeys(expiredDownloads)
-        if (storedApkFileKeysResult is AppResult.Failure) return storedApkFileKeysResult
-
-        val storedApkFileKeysToDelete = (storedApkFileKeysResult as AppResult.Success).value
-        val localRemovalResult = runSuspendAsAppResult(::mapDownloadStorageError) {
-            localDownloadedApkSets.deleteExpired(localRetentionCutoffEpochMillis)
-            storedApkFileKeysToDelete
+        for (expiredDownload in (expiredDownloadsResult as AppResult.Success).value) {
+            val cleanupResult = deleteIfStillExpired(expiredDownload, localRetentionCutoffEpochMillis)
+            if (cleanupResult is AppResult.Failure) return cleanupResult
         }
+        return AppResult.Success(Unit)
+    }
 
+    private suspend fun deleteIfStillExpired(
+        expiredDownload: DownloadedApkSetEntity,
+        cutoffEpochMillis: Long,
+    ): AppResult<Unit> {
+        val keysResult = expiredDownload.storedApkFileKeys()
+        if (keysResult is AppResult.Failure) return keysResult
+
+        val localRemovalResult = runSuspendAsAppResult(::mapDownloadStorageError) {
+            val deletedRows = localDownloadedApkSets.deleteIfExpired(
+                downloadId = expiredDownload.downloadId,
+                cutoffEpochMillis = cutoffEpochMillis,
+                expectedFileIds = expiredDownload.storedApkFileIdsJson,
+            )
+            if (deletedRows == 1) (keysResult as AppResult.Success).value else emptyList()
+        }
         return completeApkFileCleanup(localRemovalResult, "deleteExpiredApkFile")
     }
 
@@ -71,33 +80,32 @@ internal class DownloadedApkSetCleanup(
         return AppResult.Success(Unit)
     }
 
-    private fun storedApkFileKeys(downloadedApkSets: List<DownloadedApkSetEntity>): AppResult<List<StoredApkFileKey>> {
-        val storedApkFileKeys = mutableListOf<StoredApkFileKey>()
-        downloadedApkSets.forEach { localDownloadedApkSet ->
-            when (val storedApkFileKeysResult = localDownloadedApkSet.storedApkFileKeys()) {
-                is AppResult.Success -> storedApkFileKeys += storedApkFileKeysResult.value
-                is AppResult.Failure -> return storedApkFileKeysResult
+    suspend fun filesForAccount(accountId: String): AppResult<List<StoredApkFileKey>> {
+        val files = mutableListOf<StoredApkFileKey>()
+        for (download in localDownloadedApkSets.forAccount(accountId)) {
+            when (val keys = download.storedApkFileKeys()) {
+                is AppResult.Success -> files += keys.value
+                is AppResult.Failure -> return keys
             }
         }
-
-        return AppResult.Success(storedApkFileKeys)
+        return AppResult.Success(files)
     }
 
-    private fun completeApkFileCleanup(
+    fun completeApkFileCleanup(
         localRemovalResult: AppResult<List<StoredApkFileKey>>,
         operation: String,
-    ): AppResult<Unit> = when (localRemovalResult) {
-        is AppResult.Failure -> localRemovalResult
-        is AppResult.Success -> {
-            localRemovalResult.value.forEach { storedApkFileKeyToDelete ->
-                val localApkFileDeletionResult = localApkFiles.delete(storedApkFileKeyToDelete)
-                if (localApkFileDeletionResult is AppResult.Failure) {
-                    AppDiagnostics.recordError(localApkFileDeletionResult.error, operation)
-                }
-            }
+    ): AppResult<Unit> {
+        if (localRemovalResult is AppResult.Failure) return localRemovalResult
 
-            AppResult.Success(Unit)
+        val fileKeysToDelete = (localRemovalResult as AppResult.Success).value
+        for (fileKey in fileKeysToDelete) {
+            val localFileDeletionResult = localApkFiles.delete(fileKey)
+            if (localFileDeletionResult is AppResult.Failure) {
+                localFileDeletionResult.error.recordFailure(operation)
+            }
         }
+
+        return AppResult.Success(Unit)
     }
 }
 

@@ -1,10 +1,9 @@
 package com.tomasrepcik.shipwing.history
 
 import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.storeapps.InstallationAction
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import java.time.Instant
-
-enum class InstallationAction { INSTALL, UPDATE, REINSTALL, DOWNGRADE }
 
 enum class InstallationResult { COMPLETED, CANCELLED, FAILED }
 

@@ -1,94 +1,114 @@
 package com.tomasrepcik.shipwing.app.di
 
-import android.content.Context
+import com.tomasrepcik.shipwing.storeapps.details.ObserveBuildHistoryUseCase
+import com.tomasrepcik.shipwing.storeapps.ReportedBuildsRepository
+import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayReportedBuildsRepository
+import com.tomasrepcik.shipwing.storeapps.googleplay.PlayBuildHistoryService
+import com.tomasrepcik.shipwing.storeapps.icons.ObserveInstalledIconsUseCase
+import com.tomasrepcik.shipwing.storeapps.browse.ObserveApplicationsUseCase
+import com.tomasrepcik.shipwing.downloads.PrepareBuildForInstallationUseCase
+import com.tomasrepcik.shipwing.downloads.installation.PackageConfirmationRequests
+import com.tomasrepcik.shipwing.downloads.installation.PackageInstallationCallbacks
+import com.tomasrepcik.shipwing.platform.recordFailure
+import com.tomasrepcik.shipwing.storeapps.InstalledAppsRepository
+import com.tomasrepcik.shipwing.storeapps.icons.AppIconRepository
+import com.tomasrepcik.shipwing.storeapps.icons.SystemAppIconRepository
+import com.tomasrepcik.shipwing.storeapps.manage.ManageStoreAppUseCase
+import com.tomasrepcik.shipwing.storeapps.storage.DeviceInstalledAppsRepository
+
+import com.tomasrepcik.shipwing.diagnostics.DiagnosticRepository
+import com.tomasrepcik.shipwing.diagnostics.DiagnosticsViewModel
+import com.tomasrepcik.shipwing.diagnostics.storage.DiagnosticIssueDao
+import com.tomasrepcik.shipwing.diagnostics.storage.DiagnosticRecorder
+import com.tomasrepcik.shipwing.diagnostics.storage.RoomDiagnosticRepository
+
 import android.content.res.Resources
 import android.os.Build
+import androidx.core.net.toUri
 import androidx.work.WorkerParameters
 import com.google.android.gms.auth.api.identity.AuthorizationClient
 import com.google.android.gms.auth.api.identity.Identity
+import com.tomasrepcik.shipwing.accounts.AccountDataRemover
+import com.tomasrepcik.shipwing.accounts.AccountRepository
+import com.tomasrepcik.shipwing.accounts.ConnectAccountUseCase
+import com.tomasrepcik.shipwing.accounts.LocalAccountDataRemover
+import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
+import com.tomasrepcik.shipwing.accounts.google.AccessTokenProvider
+import com.tomasrepcik.shipwing.accounts.google.GoogleAccessTokenProvider
+import com.tomasrepcik.shipwing.accounts.google.GoogleAccountAuthorizationRepository
+import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
+import com.tomasrepcik.shipwing.accounts.google.GoogleTokenService
+import com.tomasrepcik.shipwing.accounts.google.GoogleUserInfoService
+import com.tomasrepcik.shipwing.accounts.manage.AccountsViewModel
+import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingViewModel
+import com.tomasrepcik.shipwing.accounts.onboarding.ServiceAccountFileReader
+import com.tomasrepcik.shipwing.accounts.storage.AccountDao
+import com.tomasrepcik.shipwing.accounts.storage.RoomAccountRepository
+import com.tomasrepcik.shipwing.app.MainViewModel
+import com.tomasrepcik.shipwing.introduction.IntroductionViewModel
+import com.tomasrepcik.shipwing.downloads.DownloadRepository
+import com.tomasrepcik.shipwing.downloads.installation.AndroidPackageInstaller
+import com.tomasrepcik.shipwing.downloads.installation.DownloadedBuildInstaller
+import com.tomasrepcik.shipwing.downloads.installation.DownloadedBuildVerifier
+import com.tomasrepcik.shipwing.downloads.installation.PackageInstallationQueue
+import com.tomasrepcik.shipwing.downloads.installation.RecordInstallationAttempt
+import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetCleanup
+import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetDao
+import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntityFactory
+import com.tomasrepcik.shipwing.downloads.storage.RoomDownloadRepository
+import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
+import com.tomasrepcik.shipwing.downloads.transfer.SaveDownloadedApkSet
+import com.tomasrepcik.shipwing.downloads.transfer.ApkDownloadService
+import com.tomasrepcik.shipwing.downloads.transfer.ApkSetDownloader
+import com.tomasrepcik.shipwing.downloads.verification.DownloadedApkSetVerifier
+import com.tomasrepcik.shipwing.history.HistoryRepository
+import com.tomasrepcik.shipwing.history.storage.InstallationAttemptDao
+import com.tomasrepcik.shipwing.history.storage.RoomHistoryRepository
+import com.tomasrepcik.shipwing.notifications.AndroidStoreAppBuildNotificationPublisher
+import com.tomasrepcik.shipwing.notifications.BuildNotificationDeliveryRepository
+import com.tomasrepcik.shipwing.notifications.NotifyAboutStoreAppBuildsUseCase
+import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher
+import com.tomasrepcik.shipwing.notifications.storage.RoomBuildNotificationDeliveryRepository
 import com.tomasrepcik.shipwing.platform.DefaultDispatchersProvider
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
+import com.tomasrepcik.shipwing.platform.LocalCleanupWorker
+import com.tomasrepcik.shipwing.platform.MetadataRefreshWorker
 import com.tomasrepcik.shipwing.platform.database.DatabasePassphraseStore
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabaseFactory
 import com.tomasrepcik.shipwing.platform.network.AndroidNetworkPolicy
 import com.tomasrepcik.shipwing.platform.network.NetworkPolicy
 import com.tomasrepcik.shipwing.platform.security.AndroidEncryptionKeyProvider
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
 import com.tomasrepcik.shipwing.platform.security.DataEncryption
 import com.tomasrepcik.shipwing.platform.security.EncryptionKeyProvider
-import com.tomasrepcik.shipwing.platform.LocalCleanupWorker
-import com.tomasrepcik.shipwing.platform.MetadataRefreshWorker
-import com.tomasrepcik.shipwing.app.MainViewModel
-import com.tomasrepcik.shipwing.accounts.google.AccessTokenProvider
-import com.tomasrepcik.shipwing.accounts.storage.AccountDao
-import com.tomasrepcik.shipwing.accounts.google.GoogleAccessTokenProvider
-import com.tomasrepcik.shipwing.accounts.google.GoogleTokenService
-import com.tomasrepcik.shipwing.accounts.google.GoogleUserInfoService
-import com.tomasrepcik.shipwing.accounts.storage.RoomAccountRepository
-import com.tomasrepcik.shipwing.accounts.LocalAccountDataRemover
-import com.tomasrepcik.shipwing.accounts.google.GoogleAccountAuthorizationRepository
-import com.tomasrepcik.shipwing.accounts.AccountRepository
-import com.tomasrepcik.shipwing.accounts.AccountDataRemover
-import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
-import com.tomasrepcik.shipwing.accounts.ConnectGoogleAccountUseCase
-import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
-import com.tomasrepcik.shipwing.accounts.manage.AccountsViewModel
-import com.tomasrepcik.shipwing.accounts.onboarding.OnboardingViewModel
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
+import com.tomasrepcik.shipwing.settings.PrivacySession
+import com.tomasrepcik.shipwing.settings.SecureDataEraser
+import com.tomasrepcik.shipwing.settings.SettingsRepository
+import com.tomasrepcik.shipwing.settings.SettingsViewModel
+import com.tomasrepcik.shipwing.settings.storage.LocalSecureDataEraser
+import com.tomasrepcik.shipwing.settings.storage.LocalDatabaseEraser
+import com.tomasrepcik.shipwing.settings.storage.RoomSettingsRepository
+import com.tomasrepcik.shipwing.settings.storage.ShipWingSettingsDao
+import com.tomasrepcik.shipwing.storeapps.AndroidInstalledPackageProvider
+import com.tomasrepcik.shipwing.storeapps.InstalledPackageProvider
+import com.tomasrepcik.shipwing.storeapps.OfflineFirstStoreAppRepository
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuildLookup
+import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
+import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsViewModel
+import com.tomasrepcik.shipwing.storeapps.details.ApplicationDetailsViewModel
 import com.tomasrepcik.shipwing.storeapps.googleplay.AndroidPublisherService
-import com.tomasrepcik.shipwing.storeapps.storage.StoreAppDao
 import com.tomasrepcik.shipwing.storeapps.googleplay.AuthorizedGooglePlayClient
-import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
 import com.tomasrepcik.shipwing.storeapps.googleplay.DeviceProfile
 import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetSelector
 import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayStoreAppRemoteDataSource
 import com.tomasrepcik.shipwing.storeapps.googleplay.PlayReportingService
-import com.tomasrepcik.shipwing.storeapps.OfflineFirstStoreAppRepository
-import com.tomasrepcik.shipwing.storeapps.AndroidInstalledPackageProvider
-import com.tomasrepcik.shipwing.storeapps.refresh.StoreAppRefreshOperation
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuildLookup
-import com.tomasrepcik.shipwing.storeapps.InstalledPackageProvider
-import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
+import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
 import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsViewModel
-import com.tomasrepcik.shipwing.storeapps.build.BuildDetailsViewModel
-import com.tomasrepcik.shipwing.storeapps.details.ApplicationDetailsViewModel
-import com.tomasrepcik.shipwing.downloads.transfer.ApkDownloadService
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetDao
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntityFactory
-import com.tomasrepcik.shipwing.downloads.transfer.ApkSetDownloader
-import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
-import com.tomasrepcik.shipwing.downloads.storage.RoomDownloadRepository
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetCleanup
-import com.tomasrepcik.shipwing.downloads.verification.DownloadedApkSetVerifier
-import com.tomasrepcik.shipwing.downloads.installation.AndroidPackageInstaller
-import com.tomasrepcik.shipwing.downloads.DownloadRepository
-import com.tomasrepcik.shipwing.downloads.installation.DownloadedBuildInstaller
-import com.tomasrepcik.shipwing.downloads.installation.DownloadedBuildInstallation
-import com.tomasrepcik.shipwing.downloads.installation.DownloadedBuildVerifier
-import com.tomasrepcik.shipwing.downloads.installation.InstallDownloadedBuildUseCase
-import com.tomasrepcik.shipwing.downloads.DownloadsViewModel
-import com.tomasrepcik.shipwing.history.storage.RoomHistoryRepository
-import com.tomasrepcik.shipwing.history.storage.InstallationAttemptDao
-import com.tomasrepcik.shipwing.history.HistoryRepository
-import com.tomasrepcik.shipwing.history.HistoryViewModel
-import com.tomasrepcik.shipwing.notifications.AndroidStoreAppBuildNotificationPublisher
-import com.tomasrepcik.shipwing.notifications.storage.RoomPublishedBuildNotificationRepository
-import com.tomasrepcik.shipwing.notifications.storage.RoomStoreAppBuildNotificationSource
-import com.tomasrepcik.shipwing.notifications.PublishedBuildNotificationRepository
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationSource
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPolicy
-import com.tomasrepcik.shipwing.notifications.NotifyAboutStoreAppBuildsUseCase
-import com.tomasrepcik.shipwing.settings.storage.LocalSecureDataEraser
-import com.tomasrepcik.shipwing.settings.storage.ShipWingSettingsDao
-import com.tomasrepcik.shipwing.settings.storage.RoomSettingsRepository
-import com.tomasrepcik.shipwing.settings.SecureDataEraser
-import com.tomasrepcik.shipwing.settings.SettingsRepository
-import com.tomasrepcik.shipwing.settings.SettingsViewModel
-import com.tomasrepcik.shipwing.settings.PrivacySession
-import java.util.concurrent.TimeUnit
+import com.tomasrepcik.shipwing.storeapps.refresh.StoreAppRefreshOperation
+import com.tomasrepcik.shipwing.storeapps.storage.StoreAppDao
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
@@ -109,13 +129,14 @@ private val coreModule = module {
     single { DatabasePassphraseStore(androidContext(), get(), get()) }
     single {
         DatabaseInitialization(
-            ShipWingDatabaseFactory(androidContext(), get()).create(),
+            ShipWingDatabaseFactory(androidContext(), get()).create().recordFailure("openDatabase"),
         )
     }
     single<ShipWingDatabase> {
         get<DatabaseInitialization>().databaseOrNull()
             ?: error("Encrypted database initialization failed closed")
     }
+    single<DiagnosticIssueDao> { get<ShipWingDatabase>().diagnosticIssueDao() }
     single<AccountDao> { get<ShipWingDatabase>().accountDao() }
     single<StoreAppDao> { get<ShipWingDatabase>().storeAppDao() }
     single<DownloadedApkSetDao> { get<ShipWingDatabase>().downloadedApkSetDao() }
@@ -153,6 +174,9 @@ private val networkModule = module {
         get<Retrofit>(named(REPORTING_RETROFIT)).create(PlayReportingService::class.java)
     }
     single {
+        get<Retrofit>(named(REPORTING_RETROFIT)).create(PlayBuildHistoryService::class.java)
+    }
+    single {
         get<Retrofit>(named(PUBLISHER_RETROFIT)).create(AndroidPublisherService::class.java)
     }
     single {
@@ -161,11 +185,17 @@ private val networkModule = module {
 }
 
 private val repositoryModule = module {
-    single<AccountRepository> { RoomAccountRepository(get<ShipWingDatabase>().accountDao(), get(), get(), get()) }
+    single<DiagnosticRepository> { RoomDiagnosticRepository(get(), get()) }
+    single { DiagnosticRecorder(get(), get(), get(named(APPLICATION_SCOPE))) }
+    single<AccountRepository> { RoomAccountRepository(get(), get(), get()) }
     single<AccountDataRemover> { LocalAccountDataRemover(get(), get(), get()) }
-    single<GoogleAuthorizationRepository> { GoogleAccountAuthorizationRepository(get(), get()) }
+    single<GoogleAuthorizationRepository> {
+        val client = get<AuthorizationClient>()
+        GoogleAccountAuthorizationRepository({ client }, get())
+    }
     single<AccessTokenProvider> { GoogleAccessTokenProvider(get(), get(), get(), get()) }
     single { AuthorizedGooglePlayClient(get()) }
+    single<ReportedBuildsRepository> { GooglePlayReportedBuildsRepository(get(), get(), get()) }
     single {
         DeviceProfile(
             sdkVersion = Build.VERSION.SDK_INT,
@@ -175,37 +205,33 @@ private val repositoryModule = module {
     }
     single { DownloadableApkSetSelector(get()) }
     single<StoreAppRemoteDataSource> { GooglePlayStoreAppRemoteDataSource(get(), get(), get(), get()) }
+    single<InstalledAppsRepository> {
+        DeviceInstalledAppsRepository(get<StoreAppDao>(), get(), get())
+    }
     single<InstalledPackageProvider> { AndroidInstalledPackageProvider(androidContext()) }
     single {
-        val localDatabase = get<ShipWingDatabase>()
         StoreAppRefreshOperation(
-            localStoreApps = localDatabase.storeAppDao(),
-            localAccounts = localDatabase.accountDao(),
+            database = get(),
             remoteStoreAppSource = get(),
             localInstalledPackages = get(),
             clock = get(),
         )
     }
     single {
-        val localDatabase = get<ShipWingDatabase>()
         StoreAppBuildLookup(
-            localStoreApps = localDatabase.storeAppDao(),
-            localAccounts = localDatabase.accountDao(),
-            localDownloadedApkSets = localDatabase.downloadedApkSetDao(),
+            localStoreApps = get(),
+            localAccounts = get(),
             remoteStoreAppSource = get(),
-            localInstalledPackages = get(),
             clock = get(),
         )
     }
     single<StoreAppRepository> {
-        val localDatabase = get<ShipWingDatabase>()
         OfflineFirstStoreAppRepository(
-            localDatabase.storeAppDao(),
-            localDatabase.accountDao(),
-            localDatabase.downloadedApkSetDao(),
-            get(),
-            get<StoreAppRefreshOperation>(),
-            get<StoreAppBuildLookup>(),
+            database = get(),
+            dispatchers = get(),
+            refreshOperation = get(),
+            versionLookup = get(),
+            settingsRepository = get(),
         )
     }
     single<DownloadRepository> {
@@ -225,88 +251,99 @@ private val repositoryModule = module {
         )
     }
     single { DownloadedApkSetEntityFactory(get()) }
-    single {
-        val localDatabase = get<ShipWingDatabase>()
-        DownloadedApkSetCleanup(localDatabase.downloadedApkSetDao(), get(), get())
-    }
+    single { DownloadedApkSetCleanup(get<DownloadedApkSetDao>(), get(), get()) }
     single {
         ActiveDownloadOperation(
             downloadApkSet = get<ApkSetDownloader>()::download,
-            downloadedApkSetCleanup = get(),
-            downloadedApkSetEntityFactory = get(),
-            persistDownloadedApkSet = get<ShipWingDatabase>().downloadedApkSetDao()::upsert,
+            saveDownload = SaveDownloadedApkSet(get(), get(), get<DownloadedApkSetDao>()::upsert),
             networkPolicy = get(),
             applicationScope = get(named(APPLICATION_SCOPE)),
             dispatchers = get(),
         )
     }
-    single<HistoryRepository> { RoomHistoryRepository(get<ShipWingDatabase>().installationAttemptDao(), get(), get()) }
+    single<HistoryRepository> { RoomHistoryRepository(get(), get(), get()) }
     single<DownloadedBuildVerifier> { DownloadedApkSetVerifier(androidContext(), get()) }
-    single<DownloadedBuildInstaller> { AndroidPackageInstaller(androidContext(), get()) }
-    single { DownloadedBuildInstallation(get(), get()) }
+    single { PackageConfirmationRequests() }
+    single { PackageInstallationCallbacks() }
+    single<DownloadedBuildInstaller> { AndroidPackageInstaller(androidContext(), get(), get(), get()) }
+    single<AppIconRepository> {
+        SystemAppIconRepository(androidContext(), get())
+    }
+    single { PrepareBuildForInstallationUseCase(get(), get()) }
     single {
-        InstallDownloadedBuildUseCase(
-            downloadRepository = get(),
-            downloadedBuildInstallation = get(),
-            historyRepository = get(),
+        ManageStoreAppUseCase(
+            prepareBuild = get(),
+            storeApps = get(),
+            downloads = get(),
+            packageChanges = get(),
+            settings = get(),
             applicationScope = get(named(APPLICATION_SCOPE)),
-            dispatchers = get(),
-            clock = get(),
         )
     }
-    single<SettingsRepository> { RoomSettingsRepository(get<ShipWingDatabase>().settingsDao(), get()) }
-    single { PrivacySession(get(), get(), get(named(APPLICATION_SCOPE))) }
-    single<StoreAppBuildNotificationSource> {
-        val localDatabase = get<ShipWingDatabase>()
-        RoomStoreAppBuildNotificationSource(localDatabase.storeAppDao(), localDatabase.accountDao())
+    single {
+        PackageInstallationQueue(
+            downloadRepository = get(),
+            verifier = get(),
+            installer = get(),
+            installedPackages = get(),
+            attempts = RecordInstallationAttempt(get(), get()),
+            dispatchers = get(),
+        )
     }
-    single<PublishedBuildNotificationRepository> {
-        RoomPublishedBuildNotificationRepository(get<ShipWingDatabase>().publishedBuildNotificationDao())
+    single<SettingsRepository> { RoomSettingsRepository(get(), get()) }
+    single { PrivacySession(get(), get(), get(named(APPLICATION_SCOPE))) }
+    single<BuildNotificationDeliveryRepository> {
+        RoomBuildNotificationDeliveryRepository(get<ShipWingDatabase>().buildNotificationDeliveryDao())
     }
     single<StoreAppBuildNotificationPublisher> { AndroidStoreAppBuildNotificationPublisher(androidContext()) }
+    single { LocalDatabaseEraser(androidContext(), get(), get()) }
     single<SecureDataEraser> {
         LocalSecureDataEraser(
-            context = androidContext(),
-            localDatabase = get(),
+            databaseEraser = get(),
             localDownloads = get(),
-            localPassphraseStore = get(),
             localEncryption = get(),
             dispatchers = get(),
+            diagnosticRecorder = get(),
         )
     }
 }
 
 private val useCaseModule = module {
-    factory { ConnectGoogleAccountUseCase(get(), get()) }
+    factory { ObserveBuildHistoryUseCase(get(), get(), get(), get(), get()) }
+    factory { ObserveApplicationsUseCase(get(), get()) }
+    factory { ObserveInstalledIconsUseCase(get()) }
+    factory { ConnectAccountUseCase(get(), get(), get()) }
     factory { RefreshStoreAppsUseCase(get(), get(), get(), get(), get()) }
     factory { RemoveAccountUseCase(get(), get(), get(), get()) }
-    factory { StoreAppBuildNotificationPolicy(get()) }
-    single { NotifyAboutStoreAppBuildsUseCase(get(), get(), get(), get()) }
+    single { NotifyAboutStoreAppBuildsUseCase(get(), get(), get()) }
 }
 
 private val presentationModule = module {
+    factory {
+        val resolver = androidContext().contentResolver
+        ServiceAccountFileReader({ reference -> resolver.openInputStream(reference.toUri()) }, get())
+    }
     viewModelOf(::MainViewModel)
+    viewModelOf(::IntroductionViewModel)
     viewModelOf(::ApplicationsViewModel)
     viewModelOf(::AccountsViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::ApplicationDetailsViewModel)
-    viewModelOf(::BuildDetailsViewModel)
-    viewModelOf(::DownloadsViewModel)
-    viewModelOf(::HistoryViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::DiagnosticsViewModel)
 }
 
 private val workerModule = module {
     worker { parameters ->
         MetadataRefreshWorker(
-            parameters.get<Context>(),
+            androidContext(),
             parameters.get<WorkerParameters>(),
             get(),
         )
     }
     worker { parameters ->
         LocalCleanupWorker(
-            parameters.get<Context>(),
+            androidContext(),
             parameters.get<WorkerParameters>(),
             get(),
             get(),

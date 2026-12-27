@@ -4,10 +4,7 @@ import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
-import com.tomasrepcik.shipwing.testing.TestEncryptionKeyProvider
+import com.tomasrepcik.shipwing.testing.InMemoryEncryptionKeyProvider
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -24,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class StoredApkFileStoreTest {
     private lateinit var testDirectory: File
-    private lateinit var keys: TestEncryptionKeyProvider
+    private lateinit var keys: InMemoryEncryptionKeyProvider
     private lateinit var sut: StoredApkFileStore
 
     @Before
@@ -34,7 +31,7 @@ class StoredApkFileStoreTest {
         val testContext = object : ContextWrapper(context) {
             override fun getFilesDir(): File = testDirectory
         }
-        keys = TestEncryptionKeyProvider()
+        keys = InMemoryEncryptionKeyProvider()
         sut = StoredApkFileStore(testContext, DataEncryption(keys))
     }
 

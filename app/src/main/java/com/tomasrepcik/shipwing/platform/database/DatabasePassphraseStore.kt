@@ -1,6 +1,8 @@
 package com.tomasrepcik.shipwing.platform.database
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -8,6 +10,7 @@ import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
+import com.tomasrepcik.shipwing.platform.runAsAppResult
 import com.tomasrepcik.shipwing.platform.security.DataEncryption
 import com.tomasrepcik.shipwing.platform.security.EncryptionKey
 import java.security.SecureRandom
@@ -22,79 +25,76 @@ class DatabasePassphraseStore(
     context: Context,
     private val dataEncryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
+    private val localStore: DataStore<Preferences> = context.applicationContext.databasePassphraseDataStore,
 ) {
-    private val localEncryptedPassphraseStore = context.applicationContext.databasePassphraseDataStore
+    private val databaseFile = context.getDatabasePath(DATABASE_NAME)
+    private val associatedData = DataEncryption.encodeAssociatedData(DATABASE_NAME)
 
-    fun getOrCreate(): AppResult<ByteArray> {
-        val localEncryptedPassphrase = runBlocking(dispatchers.io) {
-            localEncryptedPassphraseStore.data.first()[ENCRYPTED_PASSPHRASE_KEY]
+    fun getOrCreateEncryptedPassphrase(): AppResult<String> {
+        val stored = runAsAppResult(::mapPersistenceError) {
+            runBlocking(dispatchers.io) { localStore.data.first()[ENCRYPTED_PASSPHRASE_KEY] }
         }
-
-        if (localEncryptedPassphrase != null) {
-            return dataEncryption.decrypt(
-                EncryptionKey.DATABASE_PASSPHRASE,
-                localEncryptedPassphrase,
-                DataEncryption.encodeAssociatedData(DATABASE_NAME),
+        if (stored is AppResult.Failure) return stored
+        val encrypted = (stored as AppResult.Success).value
+        return when {
+            encrypted != null -> AppResult.Success(encrypted)
+            databaseFile.exists() -> AppResult.Failure(
+                AppError(
+                    AppErrorCode.STORAGE,
+                    "Missing passphrase for existing encrypted database",
+                    context = mapOf("storageReason" to "MISSING_PASSPHRASE"),
+                ),
             )
+            else -> createAndSavePassphrase()
         }
+    }
 
-        val keyCreationResult = dataEncryption.createKeyIfMissing(EncryptionKey.DATABASE_PASSPHRASE)
-        if (keyCreationResult is AppResult.Failure) return keyCreationResult
+    internal fun decrypt(encrypted: String): AppResult<ByteArray> =
+        dataEncryption.decrypt(EncryptionKey.DATABASE_PASSPHRASE, encrypted, associatedData)
 
-        val newPassphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
+    private fun createAndSavePassphrase(): AppResult<String> {
+        val keyCreation = dataEncryption.createKeyIfMissing(EncryptionKey.DATABASE_PASSPHRASE)
+        if (keyCreation is AppResult.Failure) return keyCreation
 
-        return when (
-            val encryptedPassphraseResult = dataEncryption.encrypt(
-                EncryptionKey.DATABASE_PASSPHRASE,
-                newPassphrase,
-                DataEncryption.encodeAssociatedData(DATABASE_NAME),
-            )
-        ) {
-            is AppResult.Success -> {
-                val localWriteResult = runCatching {
-                    runBlocking(dispatchers.io) {
-                        localEncryptedPassphraseStore.edit { localPassphraseValues ->
-                            localPassphraseValues[ENCRYPTED_PASSPHRASE_KEY] = encryptedPassphraseResult.value
-                        }
-                    }
-                }
+        val passphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
+        val encrypted = try {
+            dataEncryption.encrypt(EncryptionKey.DATABASE_PASSPHRASE, passphrase, associatedData)
+        } finally {
+            passphrase.fill(0)
+        }
+        return when (encrypted) {
+            is AppResult.Failure -> encrypted
+            is AppResult.Success -> saveIfMissing(encrypted.value)
+        }
+    }
 
-                if (localWriteResult.isSuccess) AppResult.Success(newPassphrase) else {
-                    newPassphrase.fill(0)
-                    AppResult.Failure(mapPersistenceError(localWriteResult.exceptionOrNull()))
-                }
+    private fun saveIfMissing(encrypted: String): AppResult<String> = runAsAppResult(::mapPersistenceError) {
+        runBlocking(dispatchers.io) {
+            val saved = localStore.edit { values ->
+                if (values[ENCRYPTED_PASSPHRASE_KEY] == null) values[ENCRYPTED_PASSPHRASE_KEY] = encrypted
             }
-
-            is AppResult.Failure -> encryptedPassphraseResult
+            saved[ENCRYPTED_PASSPHRASE_KEY] ?: encrypted
         }
     }
 
     fun clear(): AppResult<Unit> {
-        val localRemovalResult = runCatching {
-            runBlocking(dispatchers.io) {
-                localEncryptedPassphraseStore.edit { localPassphraseValues ->
-                    localPassphraseValues.remove(ENCRYPTED_PASSPHRASE_KEY)
-                }
-            }
+        val removal = runAsAppResult(::mapPersistenceError) {
+            runBlocking(dispatchers.io) { localStore.edit { it.remove(ENCRYPTED_PASSPHRASE_KEY) } }
         }
-
-        return if (localRemovalResult.isFailure) {
-            AppResult.Failure(mapPersistenceError(localRemovalResult.exceptionOrNull()))
-        } else {
-            dataEncryption.deleteKey(EncryptionKey.DATABASE_PASSPHRASE)
-        }
+        if (removal is AppResult.Failure) return removal
+        return dataEncryption.deleteKey(EncryptionKey.DATABASE_PASSPHRASE)
     }
 
-    private fun mapPersistenceError(cause: Throwable?) = AppError(
+    private fun mapPersistenceError(cause: Throwable) = AppError(
         code = AppErrorCode.STORAGE,
-        diagnosticMessage = "Unable to persist encrypted database passphrase",
+        diagnosticMessage = "Unable to access encrypted database passphrase",
         cause = cause,
     )
 
     companion object {
         const val DATABASE_NAME = "shipwing.db"
+        internal const val PASSPHRASE_BYTES = 32
         private val ENCRYPTED_PASSPHRASE_KEY = stringPreferencesKey("passphrase")
-        private const val PASSPHRASE_BYTES = 32
     }
 }
 

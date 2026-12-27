@@ -3,9 +3,10 @@ package com.tomasrepcik.shipwing.storeapps.storage
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.storeapps.ApkAvailability
 import com.tomasrepcik.shipwing.storeapps.BuildState
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import com.tomasrepcik.shipwing.storeapps.TrackType
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -30,9 +31,8 @@ data class StoreAppBuildEntity(
     val releaseName: String,
     val versionCode: Long,
     val lifecycleStatus: String,
-    val buildState: String,
+    val apkAvailability: ApkAvailability,
     val stateExplanation: String?,
-    val releaseNotes: String,
     val downloadSizeBytes: Long?,
     val apkDownloadUrlsJson: String?,
     val discoveredAtEpochMillis: Long,
@@ -48,9 +48,13 @@ fun StoreAppBuildEntity.toDomain(accountLabel: String, storeAppName: String) = S
     releaseName = releaseName,
     versionCode = versionCode,
     lifecycleStatus = lifecycleStatus,
-    buildState = BuildState.valueOf(buildState),
+    buildState = when (apkAvailability) {
+        ApkAvailability.AVAILABLE -> BuildState.AVAILABLE
+        ApkAvailability.INCOMPATIBLE -> BuildState.INCOMPATIBLE
+        ApkAvailability.UNAVAILABLE -> BuildState.UNAVAILABLE
+        ApkAvailability.FAILED -> BuildState.FAILED
+    },
     compatibilityExplanation = stateExplanation,
-    releaseNotes = releaseNotes,
     downloadSizeBytes = downloadSizeBytes,
     apkDownloadUrls = decodeApkDownloadUrls(apkDownloadUrlsJson),
     discoveredAt = Instant.ofEpochMilli(discoveredAtEpochMillis),

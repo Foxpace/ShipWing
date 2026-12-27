@@ -13,7 +13,6 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -30,11 +29,15 @@ class DataEncryption(
         key: EncryptionKey,
         plaintext: ByteArray,
         associatedData: ByteArray = byteArrayOf(),
-    ): AppResult<String> = runAsAppResult(::mapEncryptedDataStorageError) {
+    ): AppResult<String> {
         val payload = ByteArrayOutputStream()
-        createEncryptingStream(payload, key, associatedData).use { encrypted -> encrypted.write(plaintext) }
+        val encryptingStreamResult = createEncryptingStream(payload, key, associatedData)
+        if (encryptingStreamResult is AppResult.Failure) return encryptingStreamResult
 
-        Base64.getEncoder().encodeToString(payload.toByteArray())
+        return runAsAppResult(::mapEncryptedDataStorageError) {
+            (encryptingStreamResult as AppResult.Success).value.use { encrypted -> encrypted.write(plaintext) }
+            Base64.getEncoder().encodeToString(payload.toByteArray())
+        }
     }
 
     fun decrypt(
@@ -72,20 +75,25 @@ class DataEncryption(
         output: OutputStream,
         key: EncryptionKey,
         associatedData: ByteArray = byteArrayOf(),
-    ): OutputStream {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, encryptionKeyProvider.requireExistingEncryptionKey(key))
-        cipher.updateAAD(associatedData)
+    ): AppResult<OutputStream> {
+        val encryptionKeyResult = existingEncryptionKey(key)
+        if (encryptionKeyResult is AppResult.Failure) return encryptionKeyResult
 
-        DataOutputStream(output).apply {
-            writeInt(PAYLOAD_MAGIC)
-            writeByte(PAYLOAD_VERSION)
-            writeInt(cipher.iv.size)
-            write(cipher.iv)
-            flush()
+        return runAsAppResult(::mapEncryptedDataStorageError) {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, (encryptionKeyResult as AppResult.Success).value)
+            cipher.updateAAD(associatedData)
+
+            DataOutputStream(output).apply {
+                writeInt(PAYLOAD_MAGIC)
+                writeByte(PAYLOAD_VERSION)
+                writeInt(cipher.iv.size)
+                write(cipher.iv)
+                flush()
+            }
+
+            CipherOutputStream(output, cipher)
         }
-
-        return CipherOutputStream(output, cipher)
     }
 
     internal fun createDecryptingStream(
@@ -162,7 +170,7 @@ class DataEncryption(
         cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, nonce))
         cipher.updateAAD(associatedData)
 
-        CipherInputStream(input, cipher)
+        BufferedDecryptionStream(input, cipher)
     }
 
     companion object {
@@ -185,9 +193,6 @@ private fun findEncryptedPayloadHeaderError(header: EncryptedPayloadHeader): App
     else -> null
 }
 
-private fun EncryptionKeyProvider.requireExistingEncryptionKey(key: EncryptionKey): SecretKey =
-    existing(key) ?: throw MissingEncryptionKeyException()
-
 private fun createEncryptedPayloadError(message: String, cause: Throwable? = null) = AppError(
     code = AppErrorCode.STORAGE,
     diagnosticMessage = message,
@@ -201,16 +206,11 @@ private fun createMissingEncryptionKeyError(cause: Throwable? = null) = AppError
     cause = cause,
 )
 
-private fun mapEncryptedDataStorageError(cause: Throwable) = when (cause) {
-    is MissingEncryptionKeyException -> createMissingEncryptionKeyError(cause)
-    else -> AppError(
-        code = AppErrorCode.STORAGE,
-        diagnosticMessage = "Encrypted data operation failed",
-        cause = cause,
-    )
-}
-
-private class MissingEncryptionKeyException : IllegalStateException("Secure key is missing or invalidated")
+private fun mapEncryptedDataStorageError(cause: Throwable) = AppError(
+    code = AppErrorCode.STORAGE,
+    diagnosticMessage = "Encrypted data operation failed",
+    cause = cause,
+)
 
 internal const val ENCRYPTED_PAYLOAD_CORRUPTION_CONTEXT = "encryptedPayloadCorruption"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"

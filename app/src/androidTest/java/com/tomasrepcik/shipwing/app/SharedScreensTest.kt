@@ -1,64 +1,50 @@
 package com.tomasrepcik.shipwing.app
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.res.stringResource
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.AppError
-import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.design.ErrorScreen
-import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
-import com.tomasrepcik.shipwing.app.ComposeTestActivity
+import com.tomasrepcik.shipwing.testing.DiagnosticFixtures
+import com.tomasrepcik.shipwing.testing.ScreenFixture
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-class SharedScreensTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<ComposeTestActivity>()
+internal class SharedScreensTest {
+    @get:Rule val ui = ScreenFixture()
 
     @Test
     fun givenAnAppErrorWhenRenderedThenTheSharedErrorScreenMapsItAndRetries() {
         // GIVEN
         var retried = false
-        val error = AppError(AppErrorCode.STORAGE, "database unavailable")
-        val title = compose.activity.getString(R.string.secure_storage_unavailable)
-        val retry = compose.activity.getString(R.string.action_retry)
-
-        // WHEN
-        compose.setContent {
-            ShipWingTheme {
-                ErrorScreen(
-                    error = error,
-                    title = title,
-                    actionLabel = retry,
-                    onActionClick = { retried = true },
-                )
-            }
+        val error = DiagnosticFixtures.storageError()
+        ui.render {
+            ErrorScreen(
+                error = error,
+                title = stringResource(R.string.secure_storage_unavailable),
+                actionLabel = stringResource(R.string.action_retry),
+                onActionClick = { retried = true },
+            )
         }
 
+        // WHEN
+        ui.screens.error.assertMessage(R.string.error_storage)
+        ui.screens.error.retry()
+
         // THEN
-        compose.onNodeWithText(compose.activity.getString(R.string.error_storage)).assertIsDisplayed()
-        compose.onNodeWithText(retry).performClick()
-        compose.runOnIdle { assertTrue(retried) }
+        ui.onIdle { assertTrue(retried) }
     }
 
     @Test
     fun givenThePrivacyLockWhenUnlockIsClickedThenTheSharedScreenForwardsTheAction() {
         // GIVEN
         var unlocked = false
-        val unlock = compose.activity.getString(R.string.action_unlock)
+        ui.render { PrivacyLockScreen(onUnlock = { unlocked = true }) }
 
         // WHEN
-        compose.setContent {
-            ShipWingTheme {
-                PrivacyLockScreen(onUnlock = { unlocked = true })
-            }
-        }
+        ui.screens.privacyLock.assertLocked()
+        ui.screens.privacyLock.unlock()
 
         // THEN
-        compose.onNodeWithText(unlock).performClick()
-        compose.runOnIdle { assertTrue(unlocked) }
+        ui.onIdle { assertTrue(unlocked) }
     }
 }

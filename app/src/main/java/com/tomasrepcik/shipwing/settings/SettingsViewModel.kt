@@ -5,11 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.createUiText
-import com.tomasrepcik.shipwing.settings.SettingsRepository
-import com.tomasrepcik.shipwing.settings.SecureDataEraser
-import com.tomasrepcik.shipwing.settings.PrivacySession
-import kotlinx.coroutines.channels.Channel
+import com.tomasrepcik.shipwing.platform.recordFailure
+import com.tomasrepcik.shipwing.platform.toUserNotice
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,45 +29,53 @@ class SettingsViewModel(
     private var settingsObservationJob: Job? = null
     private var pendingPrivacyLockChange: Boolean? = null
 
-    @Suppress("CyclomaticComplexMethod")
     fun onAction(action: SettingsAction) {
         when (action) {
+            SettingsAction.BackClicked -> sendEffect(SettingsEffect.NavigateBack)
+            SettingsAction.OpenAccounts -> sendEffect(SettingsEffect.NavigateToAccounts)
+            SettingsAction.OpenIntroduction -> sendEffect(SettingsEffect.NavigateToIntroduction)
+            SettingsAction.OpenDiagnostics -> sendEffect(SettingsEffect.NavigateToDiagnostics)
             SettingsAction.ScreenOpened -> observeSettings()
             SettingsAction.RetryClicked -> retryObservation()
             SettingsAction.NoticeShown -> _state.update { currentState -> currentState.copy(notice = null) }
+            is SettingsAction.Change -> changeSetting(action)
+            SettingsAction.EraseAllClicked -> requestEraseConfirmation()
+            SettingsAction.EraseAllConfirmed -> eraseAll()
+            SettingsAction.EraseAllCancelled -> cancelErase()
+        }
+    }
+
+    private fun changeSetting(action: SettingsAction.Change) {
+        when (action) {
             is SettingsAction.PrivacyLockChangeRequested -> requestPrivacyLockChange(action.enabled)
             is SettingsAction.PrivacyLockChangeAuthenticated ->
                 saveAuthenticatedPrivacyLockChange(action.enabled)
-            SettingsAction.PrivacyLockChangeAuthenticationFailed -> pendingPrivacyLockChange = null
+            is SettingsAction.PrivacyLockChangeAuthenticationFailed -> {
+                pendingPrivacyLockChange = null
+                action.error.recordFailure("privacyLockSettingAuthentication")
+            }
             is SettingsAction.CellularMetadataChanged -> saveSettings {
                 settingsRepository.setAllowCellularMetadata(action.enabled)
             }
             is SettingsAction.ThemeModeChanged -> saveSettings {
                 settingsRepository.setThemeMode(action.themeMode)
             }
-            is SettingsAction.TrackNotificationsChanged -> saveSettings {
-                settingsRepository.setTrackNotifications(action.trackType, action.status)
-            }
-            SettingsAction.EraseAllClicked -> sendEffect(SettingsEffect.ConfirmEraseAll)
-            SettingsAction.EraseAllConfirmed -> eraseAll()
-            SettingsAction.EraseAllCancelled -> Unit
         }
     }
 
     private fun observeSettings() {
         if (settingsObservationJob?.isActive == true) return
         settingsObservationJob = viewModelScope.launch {
-            settingsRepository.observeSettings().collect { settingsObservationResult ->
-                when (settingsObservationResult) {
-                    is AppResult.Success -> _state.update { currentState ->
-                        currentState.copy(
+            settingsRepository.observeSettings().collect { observation ->
+                observation.recordFailure("observeSettings")
+                _state.update { current ->
+                    when (observation) {
+                        is AppResult.Success -> current.copy(
                             isLoading = false,
-                            settings = settingsObservationResult.value,
+                            settings = observation.value,
                             error = null,
                         )
-                    }
-                    is AppResult.Failure -> _state.update { currentState ->
-                        currentState.copy(isLoading = false, error = settingsObservationResult.error)
+                        is AppResult.Failure -> current.copy(isLoading = false, error = observation.error)
                     }
                 }
             }
@@ -77,8 +84,6 @@ class SettingsViewModel(
 
     private fun retryObservation() {
         settingsObservationJob?.cancel()
-        settingsObservationJob = null
-
         _state.update { currentState ->
             currentState.copy(isLoading = true, error = null)
         }
@@ -103,9 +108,12 @@ class SettingsViewModel(
 
     private fun saveSettings(settingsWrite: suspend () -> AppResult<Unit>) {
         viewModelScope.launch {
-            if (settingsWrite() is AppResult.Failure) {
+            val updateResult = settingsWrite().recordFailure("saveSettings")
+            if (updateResult is AppResult.Failure) {
                 _state.update { currentState ->
-                    currentState.copy(notice = createUiText(R.string.settings_save_failed))
+                    currentState.copy(
+                        notice = updateResult.error.toUserNotice(createUiText(R.string.settings_save_failed)),
+                    )
                 }
             }
         }
@@ -115,14 +123,26 @@ class SettingsViewModel(
         viewModelScope.launch { _effects.send(effect) }
     }
 
+    private fun requestEraseConfirmation() {
+        if (state.value.eraseState != EraseState.IDLE) return
+        _state.update { it.copy(eraseState = EraseState.AWAITING_CONFIRMATION) }
+    }
+
+    private fun cancelErase() {
+        if (state.value.eraseState != EraseState.AWAITING_CONFIRMATION) return
+        _state.update { it.copy(eraseState = EraseState.IDLE) }
+    }
+
     private fun eraseAll() {
+        if (state.value.eraseState != EraseState.AWAITING_CONFIRMATION) return
+        _state.update { it.copy(eraseState = EraseState.ERASING) }
         viewModelScope.launch {
-            when (secureDataEraser.eraseAll()) {
+            when (val erase = secureDataEraser.eraseAll().recordFailure("eraseAll")) {
                 is AppResult.Success -> _effects.send(SettingsEffect.RestartAfterErase)
-                is AppResult.Failure ->
-                    _state.update { currentState ->
-                        currentState.copy(notice = createUiText(R.string.settings_erase_failed))
-                    }
+                is AppResult.Failure -> {
+                    val notice = erase.error.toUserNotice(createUiText(R.string.settings_erase_failed))
+                    _state.update { it.copy(eraseState = EraseState.IDLE, notice = notice) }
+                }
             }
         }
     }

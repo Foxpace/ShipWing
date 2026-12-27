@@ -3,7 +3,9 @@ package com.tomasrepcik.shipwing.app
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,23 +16,20 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.app.MainViewModel
-import com.tomasrepcik.shipwing.app.MainAction
-import com.tomasrepcik.shipwing.app.PrivacyLockScreen
-import com.tomasrepcik.shipwing.app.ShipWingApplication
 import com.tomasrepcik.shipwing.app.di.DatabaseInitialization
+import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
 import com.tomasrepcik.shipwing.app.navigation.ShipWingNavigation
 import com.tomasrepcik.shipwing.app.navigation.parseNotificationTarget
-import com.tomasrepcik.shipwing.platform.AppDiagnostics
+import com.tomasrepcik.shipwing.downloads.installation.PackageConfirmationRequests
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.design.ErrorScreen
 import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
-import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
-import com.tomasrepcik.shipwing.settings.ThemeMode
 import com.tomasrepcik.shipwing.platform.security.BiometricAuthenticator
+import com.tomasrepcik.shipwing.settings.ThemeMode
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -46,32 +45,39 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        readNotificationTarget(intent)
+        notificationTarget = intent.parseNotificationTarget()
 
+        if (databaseInitialization.databaseOrNull() == null) {
+            setContent {
+                ShipWingTheme {
+                    ErrorScreen(
+                        error = findDatabaseError(),
+                        title = stringResource(R.string.secure_storage_unavailable),
+                        actionLabel = stringResource(R.string.action_retry),
+                        onActionClick = ::restartApplication,
+                    )
+                }
+            }
+            return
+        }
+
+        observePackageConfirmations()
         observeWindowSecurity()
         renderApplication()
-        initializePrivacySession()
+        mainViewModel.onAction(MainAction.ApplicationCreated)
     }
 
     private fun configureSplashScreen() {
         installSplashScreen().setKeepOnScreenCondition {
-            databaseInitialization.databaseOrNull() != null && !mainViewModel.state.value.isReady
+            databaseInitialization.databaseOrNull() != null &&
+                !mainViewModel.state.value.isReady && mainViewModel.state.value.error == null
         }
-    }
-
-    private fun readNotificationTarget(intent: Intent) {
-        notificationTarget = intent.parseNotificationTarget()
     }
 
     private fun observeWindowSecurity() {
         lifecycleScope.launch {
             mainViewModel.state.collect { currentMainState ->
-                val shouldProtectWindow = databaseInitialization.databaseOrNull() == null ||
-                    !currentMainState.isReady ||
-                    currentMainState.error != null ||
-                    currentMainState.isLocked
-
-                if (shouldProtectWindow) {
+                if (currentMainState.protectWindow) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -81,7 +87,6 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun renderApplication() {
-        val shipWingApplication = application as ShipWingApplication
         setContent {
             val currentMainState by mainViewModel.state.collectAsStateWithLifecycle()
             val useDarkTheme = when (currentMainState.themeMode) {
@@ -91,16 +96,19 @@ class MainActivity : FragmentActivity() {
             }
             val startupError = currentMainState.error
 
+            LaunchedEffect(useDarkTheme) {
+                val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) {
+                    useDarkTheme
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
             ShipWingTheme(darkTheme = useDarkTheme) {
                 when {
-                    databaseInitialization.databaseOrNull() == null ->
-                        ErrorScreen(
-                            error = findDatabaseError(),
-                            title = stringResource(R.string.secure_storage_unavailable),
-                        )
                     startupError != null -> ErrorScreen(
                         error = startupError,
                         title = stringResource(R.string.secure_storage_unavailable),
+                        actionLabel = stringResource(R.string.action_retry),
+                        onActionClick = ::restartApplication,
                     )
                     currentMainState.isReady && currentMainState.isLocked -> {
                         LaunchedEffect(Unit) {
@@ -110,11 +118,16 @@ class MainActivity : FragmentActivity() {
                     }
                     currentMainState.isReady -> ShipWingNavigation(
                         onRestart = {
-                            shipWingApplication.restartDependencyGraph()
-                            recreate()
+                            restartApplication()
                         },
+                        showIntroduction = currentMainState.showIntroduction,
                         notificationTarget = notificationTarget,
-                        onNotificationHandled = { notificationTarget = null },
+                        onNotificationHandled = {
+                            notificationTarget = null
+                            intent.removeExtra(BuildNavigationTarget.ACCOUNT_ID_EXTRA)
+                            intent.removeExtra(BuildNavigationTarget.PACKAGE_NAME_EXTRA)
+                            intent.removeExtra(BuildNavigationTarget.VERSION_CODE_EXTRA)
+                        },
                     )
                 }
             }
@@ -129,26 +142,22 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun initializePrivacySession() {
-        if (databaseInitialization.databaseOrNull() != null) {
-            mainViewModel.onAction(MainAction.ApplicationCreated)
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
         setIntent(intent)
-        readNotificationTarget(intent)
+        notificationTarget = intent.parseNotificationTarget()
     }
 
     override fun onStart() {
         super.onStart()
-        mainViewModel.onAction(MainAction.ApplicationEnteredForeground)
+        if (databaseInitialization.databaseOrNull() != null) {
+            mainViewModel.onAction(MainAction.ApplicationEnteredForeground)
+        }
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) {
+        if (!isChangingConfigurations && databaseInitialization.databaseOrNull() != null) {
             mainViewModel.onAction(MainAction.ApplicationEnteredBackground)
 
             if (mainViewModel.state.value.isPrivacyLockEnabled) {
@@ -159,10 +168,29 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    private fun restartApplication() {
+        (application as ShipWingApplication).restartDependencyGraph()
+        viewModelStore.clear()
+        recreate()
+    }
+
     private fun authenticate() {
         biometricAuthenticator.authenticateToUnlock(
             onSuccess = { mainViewModel.onAction(MainAction.PrivacyAuthenticationSucceeded) },
-            onFailure = { error -> AppDiagnostics.recordError(error, operation = "privacyAuthentication") },
+            onFailure = { error -> mainViewModel.onAction(MainAction.PrivacyAuthenticationFailed(error)) },
         )
+    }
+}
+
+private fun MainActivity.observePackageConfirmations() {
+    val requests: PackageConfirmationRequests by inject()
+    lifecycleScope.launch {
+        repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            requests.requests.collect { request ->
+                if (request.isActive()) {
+                    runCatching { startActivity(request.intent) }.onFailure { request.onFailure() }
+                }
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Streaming
 import retrofit2.http.Url
+import retrofit2.http.Query
 
 interface ApkDownloadService {
     @Streaming
@@ -12,5 +13,6 @@ interface ApkDownloadService {
     suspend fun download(
         @Url url: String,
         @Header("Authorization") authorization: String,
-    ): ResponseBody
+        @Query("alt") responseFormat: String = "media",
+    ): retrofit2.Response<ResponseBody>
 }

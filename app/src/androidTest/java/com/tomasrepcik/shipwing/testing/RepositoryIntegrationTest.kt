@@ -1,30 +1,23 @@
 package com.tomasrepcik.shipwing.testing
 
+import com.tomasrepcik.shipwing.platform.DefaultDispatchersProvider
 import android.content.Context
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.storeapps.InstallationAction
+import com.tomasrepcik.shipwing.history.InstallationAttempt
+import com.tomasrepcik.shipwing.history.InstallationResult
+import com.tomasrepcik.shipwing.history.storage.RoomHistoryRepository
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.DispatchersProvider
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.history.InstallationAction
-import com.tomasrepcik.shipwing.history.InstallationResult
-import com.tomasrepcik.shipwing.settings.TrackNotificationRules
-import com.tomasrepcik.shipwing.settings.StoreAppNotificationRuleMode
-import com.tomasrepcik.shipwing.settings.NotificationStatus
 import com.tomasrepcik.shipwing.settings.ThemeMode
-import com.tomasrepcik.shipwing.storeapps.TrackType
-import com.tomasrepcik.shipwing.history.storage.RoomHistoryRepository
-import com.tomasrepcik.shipwing.history.InstallationAttempt
 import com.tomasrepcik.shipwing.settings.storage.RoomSettingsRepository
-import java.time.Clock
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import java.time.Instant
-import java.time.ZoneOffset
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
@@ -38,24 +31,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-@Suppress("InjectDispatcher")
 class RepositoryIntegrationTest {
-    private val dispatchers = object : DispatchersProvider {
-        override val io = Dispatchers.Unconfined
-        override val default = Dispatchers.Unconfined
-    }
+    private val dispatchers = DefaultDispatchersProvider()
     private val settingsSut by lazy { RoomSettingsRepository(database.settingsDao(), dispatchers) }
     private val historySut by lazy {
         RoomHistoryRepository(
             database.installationAttemptDao(),
             dispatchers,
-            Clock.fixed(Instant.parse("2026-08-12T10:00:00Z"), ZoneOffset.UTC),
+            TestClock(Instant.parse("2026-08-12T10:00:00Z")),
         )
     }
 
     @Before
     fun resetFixtures() = runBlocking {
         database.clearAllTables()
+        database.accountDao().upsert(AndroidTestFixtures.connectedAccount())
     }
 
     @Test
@@ -63,43 +53,55 @@ class RepositoryIntegrationTest {
         // GIVEN
 
         // WHEN
+        settingsSut.markIntroductionSeen()
         settingsSut.setPrivacyLock(true)
         settingsSut.setAllowCellularMetadata(false)
         settingsSut.setThemeMode(ThemeMode.DARK)
-        settingsSut.setTrackNotifications(TrackType.PRODUCTION, NotificationStatus.ENABLED)
         val localSettingsResult = settingsSut.settings()
 
         // THEN
         val localSettings = (localSettingsResult as AppResult.Success).value
+        assertTrue(localSettings.introductionSeen)
         assertTrue(localSettings.privacyLockEnabled)
         assertFalse(localSettings.allowCellularMetadata)
         assertEquals(ThemeMode.DARK, localSettings.themeMode)
-        assertEquals(NotificationStatus.ENABLED, localSettings.trackNotificationRules.production)
     }
 
     @Test
-    fun givenAnApplicationOverrideWhenRemovedThenRepositoryFallsBackToGlobalRules() = runBlocking {
+    fun givenAnAppWhenItsLaneChangesThenTheRepositoryPersistsTheSelectedLane() = runBlocking {
         // GIVEN
         val storeAppPackageId = StoreAppPackageId(AccountId("account"), "com.example.app")
-        val customTrackRules = TrackNotificationRules(
-            internal = NotificationStatus.DISABLED,
-            closed = NotificationStatus.DISABLED,
-            open = NotificationStatus.DISABLED,
-            production = NotificationStatus.ENABLED,
-        )
-        settingsSut.setStoreAppNotifications(storeAppPackageId, customTrackRules)
-        val overriddenResult = settingsSut.observeStoreAppNotifications(storeAppPackageId).first()
-        val overridden = (overriddenResult as AppResult.Success).value
+        settingsSut.selectTrack(storeAppPackageId, "production")
 
         // WHEN
-        settingsSut.setStoreAppNotifications(storeAppPackageId, null)
-        val inherited = (settingsSut.observeStoreAppNotifications(storeAppPackageId).first() as AppResult.Success).value
+        settingsSut.selectTrack(storeAppPackageId, "internal")
+        val selected = (settingsSut.observeSelectedTracks().first() as AppResult.Success).value
 
         // THEN
-        assertEquals(StoreAppNotificationRuleMode.CUSTOM, overridden.mode)
-        assertEquals(customTrackRules, overridden.trackRules)
-        assertEquals(StoreAppNotificationRuleMode.INHERIT_GLOBAL, inherited.mode)
-        assertEquals(TrackNotificationRules(), inherited.trackRules)
+        assertEquals(mapOf(storeAppPackageId to "internal"), selected)
+    }
+
+    @Test
+    fun givenASelectedLaneWhenAnInstallationRemembersADefaultThenTheSelectedLaneSurvives() = runBlocking {
+        // GIVEN
+        val id = StoreAppPackageId(AccountId("account"), "com.example.app")
+        settingsSut.selectTrack(id, "production")
+        // WHEN
+        settingsSut.rememberDefaultTrack(id, "internal")
+        // THEN
+        val tracks = (settingsSut.observeSelectedTracks().first() as AppResult.Success).value
+        assertEquals("production", tracks[id])
+    }
+
+    @Test
+    fun givenNoSelectedLaneWhenAnInstallationRemembersADefaultThenTheLaneIsPersisted() = runBlocking {
+        // GIVEN
+        val id = StoreAppPackageId(AccountId("account"), "com.example.app")
+        // WHEN
+        settingsSut.rememberDefaultTrack(id, "internal")
+        // THEN
+        val tracks = (settingsSut.observeSelectedTracks().first() as AppResult.Success).value
+        assertEquals("internal", tracks[id])
     }
 
     @Test
@@ -117,25 +119,30 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun givenAnAccountWasRemovedWhenAnInstallFinishesThenOnlyTheOtherAccountHasHistory() = runBlocking {
+        // GIVEN
+        val removed = AndroidTestFixtures.accountId
+        val other = AccountId("other")
+        database.accountDao().upsert(AndroidTestFixtures.connectedAccount(other).copy(email = "other@example.com"))
+        val attempt = installationAttempt()
+        historySut.record(attempt.copy(storeAppPackageId = attempt.storeAppPackageId.copy(accountId = other)))
+        database.accountDao().delete(removed.value)
+
+        // WHEN
+        val lateWrite = historySut.record(attempt)
+
+        // THEN
+        assertEquals(AppResult.Success(Unit), lateWrite)
+        val history = (historySut.observeHistory().first() as AppResult.Success).value
+        assertEquals(other, history.single().storeAppPackageId.accountId)
+    }
+
+    @Test
     fun givenAnInstallationAttemptWhenRecordedThenRepositoriesStoreMappedHistoryAndSafeDiagnostics() =
         runBlocking {
             // GIVEN
             val storeAppPackageId = StoreAppPackageId(AccountId("account"), "com.example.app")
-            val attempt = InstallationAttempt(
-                storeAppPackageId = storeAppPackageId,
-                storeAppName = "Example",
-                track = "internal",
-                releaseName = "Version 42",
-                versionCode = 42,
-                occurredAt = Instant.parse("2026-08-12T10:00:00Z"),
-                action = InstallationAction.UPDATE,
-                result = InstallationResult.FAILED,
-                error = AppError(
-                    AppErrorCode.CONFLICT,
-                    "certificate mismatch",
-                    context = mapOf("reason" to "signer"),
-                ),
-            )
+            val attempt = installationAttempt()
 
             // WHEN
             historySut.record(attempt)
@@ -146,8 +153,25 @@ class RepositoryIntegrationTest {
             assertEquals(storeAppPackageId, localInstallationAttempt.storeAppPackageId)
             assertEquals(Instant.parse("2026-08-12T10:00:00Z"), localInstallationAttempt.occurredAt)
             assertEquals(AppErrorCode.CONFLICT, localInstallationAttempt.error?.code)
-            assertEquals("reason=signer", localInstallationAttempt.error?.diagnosticMessage)
+            val diagnostic = localInstallationAttempt.error?.diagnosticMessage
+            assertEquals("apkVerificationReason=INSTALLED_CERTIFICATE", diagnostic)
         }
+
+    private fun installationAttempt() = InstallationAttempt(
+        storeAppPackageId = AndroidTestFixtures.storeAppPackageId(),
+        storeAppName = "Example",
+        track = "internal",
+        releaseName = "Version 42",
+        versionCode = 42,
+        occurredAt = Instant.parse("2026-08-12T10:00:00Z"),
+        action = InstallationAction.UPDATE,
+        result = InstallationResult.FAILED,
+        error = AppError(
+            AppErrorCode.CONFLICT,
+            "certificate mismatch",
+            context = mapOf("apkVerificationReason" to "INSTALLED_CERTIFICATE", "body" to "private"),
+        ),
+    )
 
     companion object {
         private lateinit var database: ShipWingDatabase

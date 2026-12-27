@@ -19,5 +19,4 @@ data class RemoteStoreAppBuild(
     val releaseName: String,
     val versionCode: Long,
     val lifecycleStatus: String,
-    val releaseNotes: String,
 )

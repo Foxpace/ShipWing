@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.app
 
+import com.tomasrepcik.shipwing.testing.TestClock
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
@@ -9,11 +10,8 @@ import com.tomasrepcik.shipwing.settings.PRIVACY_LOCK_TIMEOUT_MILLIS
 import com.tomasrepcik.shipwing.settings.PrivacySession
 import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
 import com.tomasrepcik.shipwing.testing.MainDispatcherRule
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent as advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,21 +24,41 @@ class MainViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `Given a new installation when the introduction is dismissed then the home screen stays available`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            val settings = FakeSettingsRepository()
+            val session = PrivacySession(settings, TestClock(0L), backgroundScope)
+            val sut = MainViewModel(session)
+            sut.onAction(MainAction.ApplicationCreated)
+            runCurrent()
+            assertTrue(sut.state.value.showIntroduction)
+
+            // WHEN
+            settings.markIntroductionSeen()
+            runCurrent()
+
+            // THEN
+            assertEquals(false, sut.state.value.showIntroduction)
+        }
+
+    @Test
     fun `Given privacy startup fails when started then the ViewModel maps the session error`() =
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
             val error = AppError(AppErrorCode.STORAGE, "settings unavailable")
             val settings = FakeSettingsRepository(initialSettings = AppResult.Failure(error))
-            val session = PrivacySession(settings, fixedClock(0L), backgroundScope)
+            val session = PrivacySession(settings, TestClock(0L), backgroundScope)
             val sut = MainViewModel(session)
 
             // WHEN
             sut.onAction(MainAction.ApplicationCreated)
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(sut.state.value.isReady)
             assertEquals(error, sut.state.value.error)
+            assertTrue(sut.state.value.protectWindow)
         }
 
     @Test
@@ -48,17 +66,17 @@ class MainViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
             val settings = FakeSettingsRepository(
+                backgroundedAt = 0L,
                 initialSettings = AppResult.Success(
                     ShipWingSettings(privacyLockEnabled = true, themeMode = ThemeMode.DARK),
                 ),
             )
-            settings.backgroundedResult = AppResult.Success(0L)
-            val session = PrivacySession(settings, fixedClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
+            val session = PrivacySession(settings, TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
             val sut = MainViewModel(session)
 
             // WHEN
             sut.onAction(MainAction.ApplicationCreated)
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(sut.state.value.isReady)
@@ -72,20 +90,20 @@ class MainViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             // GIVEN
             val settings = FakeSettingsRepository(
+                backgroundedAt = 0L,
                 initialSettings = AppResult.Success(
                     ShipWingSettings(privacyLockEnabled = true, themeMode = ThemeMode.DARK),
                 ),
             )
-            settings.backgroundedResult = AppResult.Success(0L)
-            val session = PrivacySession(settings, fixedClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
+            val session = PrivacySession(settings, TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
             val firstViewModel = MainViewModel(session)
             firstViewModel.onAction(MainAction.ApplicationCreated)
-            advanceUntilIdle()
+            runCurrent()
 
             // WHEN
             val recreatedViewModel = MainViewModel(session)
             recreatedViewModel.onAction(MainAction.ApplicationCreated)
-            advanceUntilIdle()
+            runCurrent()
 
             // THEN
             assertTrue(recreatedViewModel.state.value.isLocked)
@@ -94,6 +112,24 @@ class MainViewModelTest {
             assertEquals(1, settings.consumeBackgroundedCalls)
         }
 
-    private fun fixedClock(epochMillis: Long): Clock =
-        Clock.fixed(Instant.ofEpochMilli(epochMillis), ZoneOffset.UTC)
+    @Test
+    fun `Given a locked window when authentication fails then the preview stays protected`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            val locked = ShipWingSettings(privacyLockEnabled = true)
+            val settings = FakeSettingsRepository(initialSettings = AppResult.Success(locked), backgroundedAt = 0L)
+            val session = PrivacySession(settings, TestClock(PRIVACY_LOCK_TIMEOUT_MILLIS), backgroundScope)
+            val sut = MainViewModel(session)
+            sut.onAction(MainAction.ApplicationCreated)
+            runCurrent()
+
+            // WHEN
+            val denied = AppError(AppErrorCode.UNAUTHORIZED, "denied")
+            sut.onAction(MainAction.PrivacyAuthenticationFailed(denied))
+            runCurrent()
+
+            // THEN
+            assertTrue(sut.state.value.isLocked)
+            assertTrue(sut.state.value.protectWindow)
+        }
 }

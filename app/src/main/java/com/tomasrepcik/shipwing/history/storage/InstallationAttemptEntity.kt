@@ -6,7 +6,7 @@ import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.history.InstallationAction
+import com.tomasrepcik.shipwing.storeapps.InstallationAction
 import com.tomasrepcik.shipwing.history.InstallationResult
 import com.tomasrepcik.shipwing.history.InstallationAttempt
 import java.time.Instant

@@ -1,68 +1,46 @@
 package com.tomasrepcik.shipwing.testing
 
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import com.tomasrepcik.shipwing.app.ComposeTestActivity
-import com.tomasrepcik.shipwing.testing.AndroidTestFixtures
-import com.tomasrepcik.shipwing.testing.ApplicationsScenario
-import com.tomasrepcik.shipwing.testing.ApplicationsScenarioState
-import com.tomasrepcik.shipwing.testing.DownloadsScenario
-import com.tomasrepcik.shipwing.testing.DownloadsScenarioState
-import com.tomasrepcik.shipwing.testing.ApplicationsRobot
-import com.tomasrepcik.shipwing.testing.DownloadsRobot
+import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsAction
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 
-class ShipWingEndToEndTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<ComposeTestActivity>()
-
-    private val applicationsRobot by lazy { ApplicationsRobot(compose) }
-    private val downloadsRobot by lazy { DownloadsRobot(compose) }
+internal class ShipWingEndToEndTest {
+    @get:Rule val ui = ScreenFixture()
+    private val apps = ui.screens.apps
 
     @Test
     fun givenStoreAppsWhenAUserSearchesAndOpensAResultThenTheSelectedPackageIdIsEmitted() {
         // GIVEN
-        val applicationsScenarioState = ApplicationsScenarioState(
-            applications = listOf(
-                AndroidTestFixtures.storeAppPackage("Example", "com.example.app"),
-                AndroidTestFixtures.storeAppPackage("Other", "dev.other.app"),
-            ),
-        )
-        compose.setContent { ApplicationsScenario(applicationsScenarioState) }
+        val target = AndroidTestFixtures.storeAppPackage()
+        val other = AndroidTestFixtures.storeAppPackage("Other", "dev.other.app")
+        val scenario = ui.showApplications(AndroidTestFixtures.applications(target, other))
 
         // WHEN
-        applicationsRobot
-            .assertTopBarActionsVisible()
-            .searchFor("example")
-            .assertApplicationVisible("Example")
-            .assertApplicationHidden("Other")
-            .openApplication("Example")
+        apps.assertTopBarActionsVisible()
+        apps.searchFor("example")
+        apps.assertApplicationVisible(target.displayName)
+        apps.assertApplicationHidden(other.displayName)
+        apps.openDetails(target)
 
         // THEN
-        compose.runOnIdle {
-            assertEquals(AndroidTestFixtures.storeAppPackageId(), applicationsScenarioState.selected)
-        }
+        val expected = ApplicationsAction.ApplicationClicked(target.storeAppPackageId)
+        ui.onIdle { assertEquals(expected, scenario.actions.last()) }
     }
 
     @Test
-    fun givenADownloadedDowngradeWhenAUserConfirmsInstallationThenTheReusableRobotCompletesTheFlow() {
+    fun givenAnUnmatchedQueryWhenSearchIsClearedThenAllAppsReturn() {
         // GIVEN
-        val downloadsScenarioState = DownloadsScenarioState()
-        compose.setContent { DownloadsScenario(downloadsScenarioState) }
+        val app = AndroidTestFixtures.storeAppPackage()
+        val scenario = ui.showApplications(AndroidTestFixtures.applications(app))
+        apps.searchFor("missing")
+        apps.assertApplicationHidden(app.displayName)
 
         // WHEN
-        downloadsRobot
-            .installDownloadedBuild()
-            .assertDowngradeWarningVisible()
-            .confirmDowngrade()
-            .assertDowngradeWarningHidden()
+        apps.clearSearch()
 
         // THEN
-        compose.runOnIdle {
-            assertNull(downloadsScenarioState.pendingId)
-            assertEquals(1, downloadsScenarioState.confirmations)
-        }
+        apps.assertApplicationVisible(app.displayName)
+        ui.onIdle { assertEquals("", scenario.uiState.query) }
     }
 }

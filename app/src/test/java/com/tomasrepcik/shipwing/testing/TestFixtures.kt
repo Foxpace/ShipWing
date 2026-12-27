@@ -1,26 +1,21 @@
 package com.tomasrepcik.shipwing.testing
 
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.Account
+import com.tomasrepcik.shipwing.accounts.AccountCredential
+import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.AccountType
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackage
-import com.tomasrepcik.shipwing.storeapps.BuildState
 import com.tomasrepcik.shipwing.downloads.ApkSetDownload
 import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
-import com.tomasrepcik.shipwing.history.InstallationAction
-import com.tomasrepcik.shipwing.history.InstallationResult
-import com.tomasrepcik.shipwing.history.InstallationAttempt
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
-import com.tomasrepcik.shipwing.storeapps.TrackType
+import com.tomasrepcik.shipwing.downloads.DownloadedApkSet
+import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
-import com.tomasrepcik.shipwing.accounts.AccountCredential
-import com.tomasrepcik.shipwing.downloads.DownloadedApkSet
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotification
+import com.tomasrepcik.shipwing.storeapps.BuildState
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackage
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.storeapps.TrackType
 import java.time.Instant
 
 object TestFixtures {
@@ -49,7 +44,7 @@ object TestFixtures {
         tokenUri = "https://oauth2.googleapis.com/token",
     )
 
-    fun googleCredential() = AccountCredential.GoogleOAuth("qa@example.com", "token")
+    fun googleCredential() = AccountCredential.GoogleOAuth("qa@example.com")
 
     fun storeAppPackage(
         storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
@@ -80,14 +75,13 @@ object TestFixtures {
         lifecycleStatus = "completed",
         buildState = BuildState.AVAILABLE,
         compatibilityExplanation = null,
-        releaseNotes = "Release notes",
         downloadSizeBytes = 1_024,
         apkDownloadUrls = apkDownloadUrls,
         discoveredAt = Instant.EPOCH,
     )
 
     fun download(
-        id: String = "download-id",
+        id: String = "internal:download-id",
         storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
         state: ApkSetDownloadState = ApkSetDownloadState.DOWNLOADED,
     ) = ApkSetDownload(
@@ -102,38 +96,6 @@ object TestFixtures {
         expiresAt = null,
         failureMessage = null,
     )
-
-    fun history() = InstallationAttempt(
-        id = 1,
-        storeAppPackageId = storeAppPackageId,
-        storeAppName = "Example",
-        track = "internal",
-        releaseName = "Version 42",
-        versionCode = 42,
-        occurredAt = Instant.EPOCH,
-        action = InstallationAction.INSTALL,
-        result = InstallationResult.COMPLETED,
-        error = null,
-    )
-
-    fun notification(
-        storeAppPackageId: StoreAppPackageId = this.storeAppPackageId,
-        track: String = "internal",
-        trackType: TrackType = TrackType.INTERNAL,
-        versionCode: Long = 42,
-    ): StoreAppBuildNotification {
-        val key = StoreAppBuildId(storeAppPackageId.accountId, storeAppPackageId.packageName, track, versionCode)
-        return StoreAppBuildNotification(
-            key = key,
-            storeAppPackageId = storeAppPackageId,
-            storeAppName = "Example",
-            accountLabel = "QA",
-            track = track,
-            trackType = trackType,
-            releaseName = "Version $versionCode",
-            versionCode = versionCode,
-        )
-    }
 
     fun downloadedApkSet(
         downloadId: String = "download-id",

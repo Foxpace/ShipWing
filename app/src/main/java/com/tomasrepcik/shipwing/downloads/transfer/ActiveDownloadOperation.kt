@@ -1,21 +1,19 @@
 package com.tomasrepcik.shipwing.downloads.transfer
 
-import com.tomasrepcik.shipwing.platform.AppDiagnostics
+import com.tomasrepcik.shipwing.platform.AppLogger as l
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.downloads.ApkSetDownload
+import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
+import com.tomasrepcik.shipwing.downloads.DownloadStart
+import com.tomasrepcik.shipwing.downloads.buildId
+import com.tomasrepcik.shipwing.downloads.newDownloadId
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
-import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.downloads.ApkSetDownload
-import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import com.tomasrepcik.shipwing.platform.network.NetworkPolicy
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntityFactory
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetCleanup
-import com.tomasrepcik.shipwing.downloads.storage.mapDownloadStorageError
-import java.util.UUID
+import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,12 +27,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-@Suppress("LongParameterList")
 internal class ActiveDownloadOperation(
     private val downloadApkSet: suspend (StoreAppBuild, (Long) -> Unit) -> AppResult<DownloadedApkFiles>,
-    private val downloadedApkSetCleanup: DownloadedApkSetCleanup,
-    private val downloadedApkSetEntityFactory: DownloadedApkSetEntityFactory,
-    private val persistDownloadedApkSet: suspend (DownloadedApkSetEntity) -> Unit,
+    private val saveDownload: SaveDownloadedApkSet,
     private val networkPolicy: NetworkPolicy,
     private val applicationScope: CoroutineScope,
     private val dispatchers: DispatchersProvider,
@@ -44,27 +39,29 @@ internal class ActiveDownloadOperation(
     private val downloadJobs = ConcurrentHashMap<String, Job>()
     private val downloadSlots = Semaphore(MAX_CONCURRENT_DOWNLOADS)
 
-    suspend fun start(storeAppBuild: StoreAppBuild, cellularApproved: Boolean): AppResult<String> =
+    suspend fun start(storeAppBuild: StoreAppBuild, cellularApproved: Boolean): AppResult<DownloadStart> =
         withContext(dispatchers.io) {
             if (storeAppBuild.apkDownloadUrls.isEmpty()) return@withContext createUnavailableBuildFailure()
             if (networkPolicy.isCellular() && !cellularApproved) {
-                return@withContext createCellularConfirmationFailure(storeAppBuild)
+                val approval = DownloadStart.NeedsCellularApproval(storeAppBuild.downloadSizeBytes)
+                return@withContext AppResult.Success(approval)
             }
 
             cancelActiveDownloadForBuild(storeAppBuild)
 
-            val downloadId = UUID.randomUUID().toString()
+            val downloadId = storeAppBuild.newDownloadId()
             mutableActiveDownloads.update { currentActiveDownloads ->
                 currentActiveDownloads + (downloadId to storeAppBuild.toActiveDownload(downloadId))
             }
 
+            l.v("Queued an APK set for download.")
             val downloadJob = applicationScope.launch(dispatchers.io) {
-                downloadSlots.withPermit { downloadAndStoreApkSet(downloadId, storeAppBuild) }
+                downloadSlots.withPermit { downloadAndStoreApkSet(downloadId, storeAppBuild, cellularApproved) }
             }
             downloadJobs[downloadId] = downloadJob
             downloadJob.invokeOnCompletion { downloadJobs.remove(downloadId) }
 
-            AppResult.Success(downloadId)
+            AppResult.Success(DownloadStart.Started(downloadId))
         }
 
     suspend fun cancel(downloadId: String) = withContext(dispatchers.io) {
@@ -83,75 +80,47 @@ internal class ActiveDownloadOperation(
         cancelDownloads(mutableActiveDownloads.value.keys)
     }
 
-    private suspend fun downloadAndStoreApkSet(downloadId: String, storeAppBuild: StoreAppBuild) {
-        updateActiveDownload(downloadId) { currentDownload ->
-            currentDownload.copy(state = ApkSetDownloadState.DOWNLOADING)
+    private suspend fun downloadAndStoreApkSet(id: String, build: StoreAppBuild, cellularApproved: Boolean) {
+        val transfer = runSuspendAsAppResult(::unexpectedDownloadError) {
+            downloadWhenApproved(id, build, cellularApproved)
         }
-        var downloadedApkFilesToDiscardOnCancellation: DownloadedApkFiles? = null
-        var operationCompleted = false
-        try {
-            when (val remoteDownloadResult = downloadApkSet(storeAppBuild) { downloadedBytes ->
-                updateActiveDownload(downloadId) { currentDownload ->
-                    currentDownload.copy(bytesDownloaded = downloadedBytes)
-                }
-            }) {
-                is AppResult.Success -> {
-                    downloadedApkFilesToDiscardOnCancellation = remoteDownloadResult.value
-                    writeDownloadedApkSetOrReportFailure(
-                        downloadId,
-                        storeAppBuild,
-                        remoteDownloadResult.value,
-                    )
-                }
-                is AppResult.Failure -> updateActiveDownload(downloadId) { currentDownload ->
-                    currentDownload.copy(
-                        state = ApkSetDownloadState.FAILED,
-                        failureMessage = remoteDownloadResult.error.toUserSafeMessage(),
-                    )
-                }
-            }
-            operationCompleted = true
-        } finally {
-            if (!operationCompleted) {
-                downloadedApkFilesToDiscardOnCancellation?.let { downloadedApkFiles ->
-                    val cleanupResult = downloadedApkSetCleanup.discardApkFiles(downloadedApkFiles.keys)
-                    if (cleanupResult is AppResult.Failure) {
-                        AppDiagnostics.recordError(cleanupResult.error, operation = "discardCancelledApkFiles")
-                    }
-                }
-            }
-        }
+        if (transfer is AppResult.Failure) showDownloadFailure(id, transfer.error)
     }
 
-    private suspend fun writeDownloadedApkSetOrReportFailure(
-        downloadId: String,
-        storeAppBuild: StoreAppBuild,
-        downloadedApkFiles: DownloadedApkFiles,
-    ) {
-        val downloadedApkSetToWrite = downloadedApkSetEntityFactory.create(
-            downloadId = downloadId,
-            storeAppBuild = storeAppBuild,
-            localApkFileKeys = downloadedApkFiles.keys,
-            storedBytes = downloadedApkFiles.plaintextBytes,
-        )
-        val localDownloadWriteResult = runSuspendAsAppResult(::mapDownloadStorageError) {
-            persistDownloadedApkSet(downloadedApkSetToWrite)
-        }
-
-        if (localDownloadWriteResult is AppResult.Success) {
-            mutableActiveDownloads.update { activeDownloads -> activeDownloads - downloadId }
+    private suspend fun downloadWhenApproved(id: String, build: StoreAppBuild, cellularApproved: Boolean) {
+        // Wi-Fi can disappear while all three slots are occupied.
+        if (!cellularApproved && networkPolicy.isCellular()) {
+            updateActiveDownload(id) { it.copy(state = ApkSetDownloadState.NEEDS_CELLULAR_APPROVAL) }
             return
         }
 
-        val apkFileCleanupResult = downloadedApkSetCleanup.discardApkFiles(downloadedApkFiles.keys)
-        if (apkFileCleanupResult is AppResult.Failure) {
-            AppDiagnostics.recordError(apkFileCleanupResult.error, operation = "discardUnstoredApkFiles")
+        updateActiveDownload(id) { it.copy(state = ApkSetDownloadState.DOWNLOADING) }
+        l.d("Downloading the APK set.")
+        val download = downloadApkSet(build) { bytes ->
+            updateActiveDownload(id) { it.copy(bytesDownloaded = bytes) }
         }
+        when (download) {
+            is AppResult.Failure -> showDownloadFailure(id, download.error)
+            is AppResult.Success -> finishDownload(id, build, download.value)
+        }
+    }
 
+    private suspend fun finishDownload(id: String, build: StoreAppBuild, files: DownloadedApkFiles) {
+        when (val write = saveDownload(id, build, files)) {
+            is AppResult.Success -> {
+                l.i("Saved the encrypted APK set.")
+                mutableActiveDownloads.update { it - id }
+            }
+            is AppResult.Failure -> showDownloadFailure(id, write.error)
+        }
+    }
+
+    private fun showDownloadFailure(downloadId: String, error: AppError) {
         updateActiveDownload(downloadId) { currentDownload ->
             currentDownload.copy(
                 state = ApkSetDownloadState.FAILED,
-                failureMessage = (localDownloadWriteResult as AppResult.Failure).error.toUserSafeMessage(),
+                failureMessage = error.toUserSafeMessage(),
+                failureError = error,
             )
         }
     }
@@ -159,8 +128,7 @@ internal class ActiveDownloadOperation(
     private suspend fun cancelActiveDownloadForBuild(storeAppBuild: StoreAppBuild) {
         val matchingDownloadIds = mutableActiveDownloads.value.values
             .filter { activeDownload ->
-                activeDownload.storeAppPackageId == storeAppBuild.storeAppPackageId &&
-                    activeDownload.versionCode == storeAppBuild.versionCode
+                activeDownload.buildId == storeAppBuild.id
             }
             .map(ApkSetDownload::id)
 
@@ -178,34 +146,30 @@ internal class ActiveDownloadOperation(
             activeDownloads + (downloadId to updateDownload(currentDownload))
         }
     }
-
-    private fun StoreAppBuild.toActiveDownload(downloadId: String) = ApkSetDownload(
-        id = downloadId,
-        storeAppPackageId = storeAppPackageId,
-        storeAppName = storeAppName,
-        track = track,
-        versionCode = versionCode,
-        state = ApkSetDownloadState.QUEUED,
-        bytesDownloaded = 0,
-        totalBytes = downloadSizeBytes,
-        expiresAt = null,
-        failureMessage = null,
-    )
 }
+
+private fun StoreAppBuild.toActiveDownload(downloadId: String) = ApkSetDownload(
+    id = downloadId,
+    storeAppPackageId = storeAppPackageId,
+    storeAppName = storeAppName,
+    track = track,
+    versionCode = versionCode,
+    state = ApkSetDownloadState.QUEUED,
+    bytesDownloaded = 0,
+    totalBytes = downloadSizeBytes,
+    expiresAt = null,
+    failureMessage = null,
+)
+
+private fun unexpectedDownloadError(cause: Throwable) = AppError(
+    AppErrorCode.UNKNOWN,
+    "APK download failed",
+    cause,
+    context = mapOf("operation" to "APK download"),
+)
 
 private fun createUnavailableBuildFailure() = AppResult.Failure(
     AppError(AppErrorCode.NOT_FOUND, "This build has no downloadable APK files"),
-)
-
-private fun createCellularConfirmationFailure(storeAppBuild: StoreAppBuild) = AppResult.Failure(
-    AppError(
-        AppErrorCode.CONFLICT,
-        "APK download requires one-time cellular approval",
-        context = mapOf(
-            "cellularApprovalRequired" to "true",
-            "downloadBytes" to (storeAppBuild.downloadSizeBytes ?: 0).toString(),
-        ),
-    ),
 )
 
 private fun AppError.toUserSafeMessage(): String = when (code) {

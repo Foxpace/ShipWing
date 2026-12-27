@@ -1,156 +1,80 @@
 package com.tomasrepcik.shipwing.storeapps
 
-import com.tomasrepcik.shipwing.storeapps.refresh.inferBuildState
-
+import com.tomasrepcik.shipwing.accounts.storage.AccountDao
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
-import com.tomasrepcik.shipwing.accounts.storage.AccountDao
+import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSet
+import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetSelector
+import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetUnavailableReason
+import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildApkUpdate
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildEntity
 import com.tomasrepcik.shipwing.storeapps.storage.StoreAppDao
 import com.tomasrepcik.shipwing.storeapps.storage.encodeApkDownloadUrls
 import com.tomasrepcik.shipwing.storeapps.storage.toDomain
-import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSet
-import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetSelector
-import com.tomasrepcik.shipwing.storeapps.googleplay.DownloadableApkSetUnavailableReason
-import com.tomasrepcik.shipwing.storeapps.googleplay.StoreAppRemoteDataSource
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetDao
 import java.time.Clock
 
 internal class StoreAppBuildLookup(
     private val localStoreApps: StoreAppDao,
     private val localAccounts: AccountDao,
-    private val localDownloadedApkSets: DownloadedApkSetDao,
     private val remoteStoreAppSource: StoreAppRemoteDataSource,
-    private val localInstalledPackages: InstalledPackageProvider,
     private val clock: Clock,
 ) {
-    suspend fun lookup(storeAppPackageId: StoreAppPackageId, versionCode: Long): AppResult<StoreAppBuild?> {
-        val localBuildResult = loadLocalBuild(storeAppPackageId, versionCode)
-        if (
-            localBuildResult is AppResult.Failure ||
-            (localBuildResult is AppResult.Success && localBuildResult.value != null)
-        ) {
-            return localBuildResult
+    suspend fun resolveDownloadableApkSet(build: StoreAppBuild): AppResult<StoreAppBuild> {
+        val remoteApkSetResult = remoteStoreAppSource.fetchDownloadableApkSet(
+            build.storeAppPackageId.accountId,
+            build.storeAppPackageId.packageName,
+            build.versionCode,
+            build.trackType,
+        )
+        if (remoteApkSetResult is AppResult.Failure) {
+            return persistApkSetFailure(build.id, remoteApkSetResult)
         }
 
-        return lookupRemote(storeAppPackageId, versionCode)
+        val remoteApkSet = (remoteApkSetResult as AppResult.Success).value
+        return persistResolvedApkSet(build.id, remoteApkSet)
     }
 
-    suspend fun resolveDownloadableApkSet(
+    suspend fun lookupRemote(
         storeAppPackageId: StoreAppPackageId,
         versionCode: Long,
-    ): AppResult<StoreAppBuild> =
-        when (
-            val remoteDownloadableApkSetResult = remoteStoreAppSource.fetchDownloadableApkSet(
-                storeAppPackageId.accountId,
-                storeAppPackageId.packageName,
-                versionCode,
-            )
-        ) {
-            is AppResult.Success -> when (
-                val localWriteResult = persistResolvedApkSet(
-                    storeAppPackageId,
-                    versionCode,
-                    remoteDownloadableApkSetResult.value,
-                )
-            ) {
-                is AppResult.Success -> AppResult.Success(inferLocalBuildState(localWriteResult.value))
-                is AppResult.Failure -> localWriteResult
-            }
-            is AppResult.Failure -> persistApkSetFailure(
-                storeAppPackageId,
-                versionCode,
-                remoteDownloadableApkSetResult,
-            )
-        }
-
-    private suspend fun loadLocalBuild(
-        storeAppPackageId: StoreAppPackageId,
-        versionCode: Long,
-    ): AppResult<StoreAppBuild?> =
-        runSuspendAsAppResult(::mapStoreAppStorageError) {
-            val localStoreAppBuild = localStoreApps.storeAppBuild(
-                storeAppPackageId.accountId.value,
-                storeAppPackageId.packageName,
-                versionCode,
-            )
-            val localAccount = localAccounts.account(storeAppPackageId.accountId.value)
-            val localStoreAppPackage = localStoreApps.storeAppPackage(
-                storeAppPackageId.accountId.value,
-                storeAppPackageId.packageName,
-            )
-
-            localStoreAppBuild?.toDomain(
-                localAccount?.label.orEmpty(),
-                localStoreAppPackage?.storeAppName ?: storeAppPackageId.packageName,
-            )?.copy(
-                buildState = inferObservedBuildState(
-                    storedState = BuildState.valueOf(localStoreAppBuild.buildState),
-                    versionCode = localStoreAppBuild.versionCode,
-                    installedVersionCode = localStoreAppPackage?.installedVersionCode,
-                    hasDownloadedApkSet = localDownloadedApkSets.hasDownloadedApkSet(
-                        storeAppPackageId.accountId.value,
-                        storeAppPackageId.packageName,
-                        versionCode,
-                    ),
-                ),
-            )
-        }
-
-    private suspend fun lookupRemote(
-        storeAppPackageId: StoreAppPackageId,
-        versionCode: Long,
-    ): AppResult<StoreAppBuild?> =
-        when (
-            val remoteDownloadableApkSetResult = remoteStoreAppSource.fetchDownloadableApkSet(
-                storeAppPackageId.accountId,
-                storeAppPackageId.packageName,
-                versionCode,
-            )
-        ) {
-            is AppResult.Success -> when (
-                val localWriteResult = persistManualLookup(
-                    storeAppPackageId,
-                    versionCode,
-                    remoteDownloadableApkSetResult.value,
-                )
-            ) {
-                is AppResult.Success -> AppResult.Success(
-                    localWriteResult.value?.let { writtenBuild -> inferLocalBuildState(writtenBuild) },
-                )
-                is AppResult.Failure -> localWriteResult
-            }
-            is AppResult.Failure -> if (remoteDownloadableApkSetResult.error.code == AppErrorCode.NOT_FOUND) {
+    ): AppResult<StoreAppBuild?> {
+        val remoteApkSetResult = remoteStoreAppSource.fetchDownloadableApkSet(
+            storeAppPackageId.accountId,
+            storeAppPackageId.packageName,
+            versionCode,
+            TrackType.CLOSED,
+        )
+        if (remoteApkSetResult is AppResult.Failure) {
+            return if (remoteApkSetResult.error.code == AppErrorCode.NOT_FOUND) {
                 AppResult.Success(null)
             } else {
-                remoteDownloadableApkSetResult
+                remoteApkSetResult
             }
         }
 
+        val remoteApkSet = (remoteApkSetResult as AppResult.Success).value
+        return persistManualLookup(storeAppPackageId, versionCode, remoteApkSet)
+    }
+
     private suspend fun persistResolvedApkSet(
-        storeAppPackageId: StoreAppPackageId,
-        versionCode: Long,
+        id: StoreAppBuildId,
         remoteDownloadableApkSet: DownloadableApkSet,
     ): AppResult<StoreAppBuild> {
         val localStoreAppBuildWriteResult = runSuspendAsAppResult(::mapStoreAppStorageError) {
             val apkSetUpdateToWrite = StoreAppBuildApkUpdate(
-                accountId = storeAppPackageId.accountId.value,
-                packageName = storeAppPackageId.packageName,
-                versionCode = versionCode,
+                accountId = id.accountId.value,
+                packageName = id.packageName,
+                track = id.track,
+                versionCode = id.versionCode,
                 apkDownloadUrlsJson = encodeApkDownloadUrls(remoteDownloadableApkSet.downloadUrls),
-                buildState = BuildState.AVAILABLE.name,
+                apkAvailability = ApkAvailability.AVAILABLE,
                 stateExplanation = null,
                 expectedCertificateSha256 = remoteDownloadableApkSet.certificateSha256Hash,
             )
             localStoreApps.updateStoreAppBuildApk(apkSetUpdateToWrite)
-            localStoreApps.storeAppBuild(
-                storeAppPackageId.accountId.value,
-                storeAppPackageId.packageName,
-                versionCode,
-            )
         }
         if (localStoreAppBuildWriteResult is AppResult.Failure) return localStoreAppBuildWriteResult
 
@@ -161,49 +85,35 @@ internal class StoreAppBuildLookup(
 
         return runSuspendAsAppResult(::mapStoreAppStorageError) {
             localWrittenStoreAppBuild.toDomain(
-                localAccounts.account(storeAppPackageId.accountId.value)?.label.orEmpty(),
+                localAccounts.account(id.accountId.value)?.label.orEmpty(),
                 localStoreApps.storeAppPackage(
-                    storeAppPackageId.accountId.value,
-                    storeAppPackageId.packageName,
-                )?.storeAppName ?: storeAppPackageId.packageName,
+                    id.accountId.value,
+                    id.packageName,
+                )?.storeAppName ?: id.packageName,
             )
         }
     }
 
     private suspend fun persistApkSetFailure(
-        storeAppPackageId: StoreAppPackageId,
-        versionCode: Long,
+        id: StoreAppBuildId,
         failure: AppResult.Failure,
     ): AppResult<StoreAppBuild> {
-        val unavailableApkSetReason = failure.error
-            .context[DownloadableApkSetSelector.APK_SET_UNAVAILABLE_REASON_CONTEXT]
-            ?.let { unavailableReasonName ->
-                DownloadableApkSetUnavailableReason.entries.firstOrNull { reason ->
-                    reason.name == unavailableReasonName
-                }
-            }
-
-        val buildStateToWrite = when (unavailableApkSetReason?.errorCode) {
-            AppErrorCode.NOT_FOUND -> BuildState.UNAVAILABLE
-            AppErrorCode.VALIDATION -> BuildState.INCOMPATIBLE
-            null,
-            AppErrorCode.NETWORK,
-            AppErrorCode.TIMEOUT,
-            AppErrorCode.UNAUTHORIZED,
-            AppErrorCode.FORBIDDEN,
-            AppErrorCode.CONFLICT,
-            AppErrorCode.STORAGE,
-            AppErrorCode.UNKNOWN,
-            -> BuildState.FAILED
+        val reason = failure.error.context[DownloadableApkSetSelector.APK_SET_UNAVAILABLE_REASON_CONTEXT]
+        val unavailable = DownloadableApkSetUnavailableReason.entries.find { it.name == reason }
+        val availability = when {
+            failure.error.code == AppErrorCode.NOT_FOUND -> ApkAvailability.UNAVAILABLE
+            unavailable != null -> ApkAvailability.INCOMPATIBLE
+            else -> ApkAvailability.FAILED
         }
 
         val unavailableApkSetUpdateToWrite = StoreAppBuildApkUpdate(
-            accountId = storeAppPackageId.accountId.value,
-            packageName = storeAppPackageId.packageName,
-            versionCode = versionCode,
+            accountId = id.accountId.value,
+            packageName = id.packageName,
+            track = id.track,
+            versionCode = id.versionCode,
             apkDownloadUrlsJson = null,
-            buildState = buildStateToWrite.name,
-            stateExplanation = unavailableApkSetReason?.explanation ?: "APK lookup failed. Try again.",
+            apkAvailability = availability,
+            stateExplanation = unavailable?.name,
             expectedCertificateSha256 = null,
         )
         val localWriteResult = runSuspendAsAppResult(::mapStoreAppStorageError) {
@@ -213,11 +123,33 @@ internal class StoreAppBuildLookup(
         return if (localWriteResult is AppResult.Failure) localWriteResult else failure
     }
 
+    suspend fun rememberEarlierBuilds(id: StoreAppPackageId, versionCodes: Set<Long>): AppResult<Unit> =
+        runSuspendAsAppResult(::mapStoreAppStorageError) {
+            val builds = versionCodes.filter { it > 0 }.map { buildWithoutLane(id, it) }
+            if (builds.isNotEmpty()) localStoreApps.rememberEarlierBuilds(id.accountId.value, id.packageName, builds)
+        }
+
+    private fun buildWithoutLane(id: StoreAppPackageId, versionCode: Long) = StoreAppBuildEntity(
+        accountId = id.accountId.value,
+        packageName = id.packageName,
+        track = MANUAL_TRACK,
+        trackType = TrackType.CLOSED.name,
+        releaseName = "",
+        versionCode = versionCode,
+        lifecycleStatus = "available",
+        apkAvailability = ApkAvailability.AVAILABLE,
+        stateExplanation = null,
+        downloadSizeBytes = null,
+        apkDownloadUrlsJson = null,
+        discoveredAtEpochMillis = clock.millis(),
+        expectedCertificateSha256 = null,
+    )
+
     private suspend fun persistManualLookup(
         storeAppPackageId: StoreAppPackageId,
         versionCode: Long,
         remoteDownloadableApkSet: DownloadableApkSet,
-    ): AppResult<StoreAppBuild?> {
+    ): AppResult<StoreAppBuild> {
         val localStoreAppPackageResult = runSuspendAsAppResult(::mapStoreAppStorageError) {
             localStoreApps.storeAppPackage(storeAppPackageId.accountId.value, storeAppPackageId.packageName)
         }
@@ -229,23 +161,8 @@ internal class StoreAppBuildLookup(
         }
 
         return runSuspendAsAppResult(::mapStoreAppStorageError) {
-            val storeAppBuildToWrite = StoreAppBuildEntity(
-                accountId = storeAppPackageId.accountId.value,
-                packageName = storeAppPackageId.packageName,
-                track = MANUAL_TRACK,
-                trackType = TrackType.CLOSED.name,
-                releaseName = "Version $versionCode",
-                versionCode = versionCode,
-                lifecycleStatus = "available",
-                buildState = inferBuildState(
-                    versionCode,
-                    localInstalledPackages.versionCode(storeAppPackageId.packageName),
-                ).name,
-                stateExplanation = null,
-                releaseNotes = "",
-                downloadSizeBytes = null,
+            val storeAppBuildToWrite = buildWithoutLane(storeAppPackageId, versionCode).copy(
                 apkDownloadUrlsJson = encodeApkDownloadUrls(remoteDownloadableApkSet.downloadUrls),
-                discoveredAtEpochMillis = clock.millis(),
                 expectedCertificateSha256 = remoteDownloadableApkSet.certificateSha256Hash,
             )
 
@@ -256,27 +173,6 @@ internal class StoreAppBuildLookup(
                 localStoreAppPackage.storeAppName,
             )
         }
-    }
-
-    private suspend fun inferLocalBuildState(writtenBuild: StoreAppBuild): StoreAppBuild {
-        val localStoreAppPackage = localStoreApps.storeAppPackage(
-            writtenBuild.storeAppPackageId.accountId.value,
-            writtenBuild.storeAppPackageId.packageName,
-        )
-        val localHasDownloadedApkSet = localDownloadedApkSets.hasDownloadedApkSet(
-            writtenBuild.storeAppPackageId.accountId.value,
-            writtenBuild.storeAppPackageId.packageName,
-            writtenBuild.versionCode,
-        )
-
-        return writtenBuild.copy(
-            buildState = inferObservedBuildState(
-                storedState = writtenBuild.buildState,
-                versionCode = writtenBuild.versionCode,
-                installedVersionCode = localStoreAppPackage?.installedVersionCode,
-                hasDownloadedApkSet = localHasDownloadedApkSet,
-            ),
-        )
     }
 }
 
@@ -293,4 +189,4 @@ internal fun mapStoreAppStorageError(throwable: Throwable) = AppError(
     cause = throwable,
 )
 
-private const val MANUAL_TRACK = "manual"
+internal const val MANUAL_TRACK = "manual"

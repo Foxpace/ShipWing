@@ -2,6 +2,7 @@ package com.tomasrepcik.shipwing.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tomasrepcik.shipwing.platform.recordFailure
 import com.tomasrepcik.shipwing.settings.PrivacySession
 import com.tomasrepcik.shipwing.settings.PrivacySessionState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ class MainViewModel(
             MainAction.ApplicationCreated -> privacySession.start()
             MainAction.ApplicationEnteredForeground -> privacySession.applicationEnteredForeground()
             MainAction.ApplicationEnteredBackground -> privacySession.applicationEnteredBackground()
+            is MainAction.PrivacyAuthenticationFailed ->
+                action.error.recordFailure("privacyAuthentication")
             MainAction.PrivacyAuthenticationSucceeded -> privacySession.unlockAfterAuthentication()
         }
     }
@@ -35,6 +38,7 @@ class MainViewModel(
         mutableState.update { currentState ->
             currentState.copy(
                 isReady = privacyState.isReady,
+                showIntroduction = privacyState.isReady && !privacyState.settings.introductionSeen,
                 isPrivacyLockEnabled = privacyState.settings.privacyLockEnabled,
                 isLocked = privacyState.isLocked,
                 themeMode = privacyState.settings.themeMode,

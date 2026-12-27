@@ -16,4 +16,5 @@ data class StoreAppPackage(
     val installedVersionCode: Long?,
     val latestVersionCode: Long?,
     val lastUpdatedAt: Instant?,
+    val latestBuild: StoreAppBuild? = null,
 )

@@ -1,17 +1,15 @@
 package com.tomasrepcik.shipwing.downloads
 
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.AppError
-import com.tomasrepcik.shipwing.downloads.ApkSetDownload
 import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
-import com.tomasrepcik.shipwing.downloads.DownloadedApkSet
 import kotlinx.coroutines.flow.Flow
 
 interface DownloadRepository {
     fun observeDownloads(): Flow<AppResult<List<ApkSetDownload>>>
     fun observeStorageBytes(): Flow<Long>
-    suspend fun downloadBuild(build: StoreAppBuild, cellularApproved: Boolean): AppResult<String>
+    suspend fun downloadBuild(build: StoreAppBuild, cellularApproved: Boolean): AppResult<DownloadStart>
     suspend fun downloadedApkSet(downloadId: String): AppResult<DownloadedApkSet?>
     suspend fun markInstalled(downloadId: String): AppResult<Unit>
     suspend fun markNotInstallable(

@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.accounts.manage
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
@@ -33,6 +34,8 @@ fun AccountsScreen(
         topBar = {
             ShipWingTopBar(
                 title = stringResource(R.string.accounts_title),
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                onNavigationClick = { onAction(AccountsAction.BackClicked) },
                 actions = {
                     IconButton(onClick = { onAction(AccountsAction.AddClicked) }) {
                         Icon(Icons.Default.Add, contentDescription = stringResource(R.string.action_add_account))
@@ -41,35 +44,51 @@ fun AccountsScreen(
             )
         },
     ) { padding ->
-        when {
-            state.isLoading -> LoadingState(Modifier.padding(padding))
-            state.error != null -> ErrorScreen(
-                error = state.error,
-                title = stringResource(R.string.accounts_title),
-                modifier = Modifier.padding(padding),
-                actionLabel = stringResource(R.string.action_retry),
-                onActionClick = { onAction(AccountsAction.RetryClicked) },
-            )
-            state.accounts.isEmpty() -> EmptyState(
-                title = stringResource(R.string.accounts_empty_title),
-                message = stringResource(R.string.accounts_empty_message),
-                modifier = Modifier.padding(padding),
-            )
-            else -> AccountList(
-                accounts = state.accounts,
-                onRemove = { accountId -> onAction(AccountsAction.RemoveClicked(accountId)) },
-                modifier = Modifier.padding(padding),
-            )
-        }
+        AccountsContent(state, onAction, Modifier.padding(padding))
     }
-    val pendingRemoval = state.accounts.firstOrNull { account -> account.id == state.pendingRemovalId }
-    if (pendingRemoval != null) {
-        AccountRemovalConfirmation(
-            account = pendingRemoval,
-            onConfirm = { onAction(AccountsAction.RemoveConfirmed) },
-            onDismiss = { onAction(AccountsAction.RemoveCancelled) },
+
+    PendingAccountRemovalConfirmation(state, onAction)
+}
+
+@Composable
+private fun AccountsContent(
+    state: AccountsUiState,
+    onAction: (AccountsAction) -> Unit,
+    modifier: Modifier,
+) {
+    when {
+        state.isLoading -> LoadingState(modifier)
+        state.error != null -> ErrorScreen(
+            error = state.error,
+            title = stringResource(R.string.accounts_title),
+            modifier = modifier,
+            actionLabel = stringResource(R.string.action_retry),
+            onActionClick = { onAction(AccountsAction.RetryClicked) },
+        )
+        state.accounts.isEmpty() -> EmptyState(
+            title = stringResource(R.string.accounts_empty_title),
+            message = stringResource(R.string.accounts_empty_message),
+            modifier = modifier,
+        )
+        else -> AccountList(
+            accounts = state.accounts,
+            onRemove = { accountId -> onAction(AccountsAction.RemoveClicked(accountId)) },
+            modifier = modifier,
         )
     }
+}
+
+@Composable
+private fun PendingAccountRemovalConfirmation(
+    state: AccountsUiState,
+    onAction: (AccountsAction) -> Unit,
+) {
+    val pendingRemoval = state.pendingRemoval ?: return
+    AccountRemovalConfirmation(
+        account = pendingRemoval,
+        onConfirm = { onAction(AccountsAction.RemoveConfirmed) },
+        onDismiss = { onAction(AccountsAction.RemoveCancelled) },
+    )
 }
 
 @Preview(showBackground = true)

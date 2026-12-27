@@ -6,7 +6,7 @@ import com.tomasrepcik.shipwing.storeapps.TrackType
 import java.util.Locale
 
 data class ReportingAppsResponse(
-    val apps: List<ReportingApp> = emptyList(),
+    val apps: List<ReportingApp>? = null,
     val nextPageToken: String? = null,
 )
 
@@ -16,35 +16,39 @@ data class ReportingApp(
 )
 
 data class ReleaseFilterOptionsResponse(
-    val tracks: List<ReportingTrackDto> = emptyList(),
+    val tracks: List<ReportingTrackDto>? = null,
 )
 
 data class ReportingTrackDto(
     val displayName: String,
-    val type: String,
-    val servingReleases: List<ReportingReleaseDto> = emptyList(),
+    val type: String? = null,
+    val servingReleases: List<ReportingReleaseDto>? = null,
 )
 
 data class ReportingReleaseDto(
     val displayName: String? = null,
-    val versionCodes: List<String> = emptyList(),
+    val versionCodes: List<String>? = null,
 )
 
 data class GooglePlayApksResponse(
     @SerializedName("generatedApks")
-    val apkSetsBySigningKey: List<GooglePlayApkSetDto> = emptyList(),
+    val apkSetsBySigningKey: List<GooglePlayApkSetDto>? = null,
 )
 
 data class GooglePlayApkSetDto(
     val certificateSha256Hash: String? = null,
     @SerializedName("generatedSplitApks")
-    val splitApks: List<GooglePlayApkDto> = emptyList(),
+    val splitApks: List<GooglePlayApkDto>? = null,
     @SerializedName("generatedStandaloneApks")
-    val standaloneApks: List<GooglePlayApkDto> = emptyList(),
+    val standaloneApks: List<GooglePlayApkDto>? = null,
     @SerializedName("generatedUniversalApk")
     val universalApk: GooglePlayApkDto? = null,
     @SerializedName("generatedAssetPackSlices")
-    val assetPackSlices: List<GooglePlayAssetPackSliceDto> = emptyList(),
+    val assetPackSlices: List<GooglePlayAssetPackSliceDto>? = null,
+    @SerializedName("unprotectedGeneratedSplitApks")
+    val unprotectedSplitApks: List<GooglePlayApkDto>? = null,
+    @SerializedName("unprotectedGeneratedStandaloneApks")
+    val unprotectedStandaloneApks: List<GooglePlayApkDto>? = null,
     val targetingInfo: TargetingInfoDto? = null,
 )
 
@@ -62,7 +66,7 @@ data class GooglePlayAssetPackSliceDto(
 )
 
 data class TargetingInfoDto(
-    val variant: List<SplitApkVariantDto> = emptyList(),
+    val variant: List<SplitApkVariantDto>? = null,
 )
 
 data class SplitApkVariantDto(
@@ -97,24 +101,25 @@ internal fun ReportingApp.toRemote(): RemoteStoreAppPackage = RemoteStoreAppPack
 )
 
 internal fun ReportingReleaseDto.toRemote(packageName: String, track: ReportingTrackDto): List<RemoteStoreAppBuild> =
-    versionCodes.mapNotNull { versionCode ->
+    versionCodes.orEmpty().mapNotNull { versionCode ->
         versionCode.toLongOrNull()?.let { parsedVersion ->
             RemoteStoreAppBuild(
                 packageName = packageName,
                 track = track.displayName,
                 trackType = track.toTrackType(),
-                releaseName = displayName?.takeIf(String::isNotBlank) ?: "Version $parsedVersion",
+                releaseName = displayName.orEmpty(),
                 versionCode = parsedVersion,
                 lifecycleStatus = "serving",
-                releaseNotes = "",
             )
         }
     }
 
+private val INTERNAL_TRACK_TYPES = setOf("INTERNAL", "INTERNALTESTING", "INTERNAL_TESTING", "TRACK_TYPE_INTERNAL")
+
 internal fun ReportingTrackDto.toTrackType(): TrackType = when {
-    type.contains("production", ignoreCase = true) -> TrackType.PRODUCTION
-    type.contains("open", ignoreCase = true) -> TrackType.OPEN
-    type.contains("internal", ignoreCase = true) -> TrackType.INTERNAL
+    type.orEmpty().contains("production", ignoreCase = true) -> TrackType.PRODUCTION
+    type.orEmpty().contains("open", ignoreCase = true) -> TrackType.OPEN
+    type?.uppercase(Locale.ROOT) in INTERNAL_TRACK_TYPES -> TrackType.INTERNAL
     else -> TrackType.CLOSED
 }
 
@@ -132,8 +137,8 @@ internal fun ApkTargetingDto?.isCompatible(device: DeviceProfile): Boolean {
 private fun DeviceProfile.supportsAbi(alias: String): Boolean {
     val normalized = alias.lowercase(Locale.ROOT).replace("_", "-")
     return supportedAbis.any { abi ->
-        val supported = abi.lowercase(Locale.ROOT)
-        normalized.contains(supported) || supported.contains(normalized)
+        val supported = abi.lowercase(Locale.ROOT).replace("_", "-")
+        normalized == supported
     }
 }
 

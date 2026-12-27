@@ -1,7 +1,6 @@
 package com.tomasrepcik.shipwing.history
 
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.history.InstallationAttempt
 import kotlinx.coroutines.flow.Flow
 
 interface HistoryRepository {

@@ -1,181 +1,105 @@
 package com.tomasrepcik.shipwing.testing
 
-import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
-import com.tomasrepcik.shipwing.app.ComposeTestActivity
 import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsAction
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsScreen
-import com.tomasrepcik.shipwing.storeapps.browse.ApplicationsUiState
-import com.tomasrepcik.shipwing.settings.SettingsScreen
-import com.tomasrepcik.shipwing.settings.SettingsUiState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 
-class UiHierarchyTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<ComposeTestActivity>()
+internal class UiHierarchyTest {
+    @get:Rule val ui = ScreenFixture()
+    private val apps = ui.screens.apps
 
     @Test
     fun givenTheSettingsScreenWhenRenderedThenScreenSectionAndItemLevelsAreDistinct() {
         // GIVEN
-        compose.setContent {
-            ShipWingTheme {
-                SettingsScreen(
-                    state = SettingsUiState(isLoading = false),
-                    onAction = {},
-                    showEraseConfirmation = false,
-                )
-            }
-        }
+        val settings = ui.screens.settings
 
         // WHEN
-        val screenTitle = compose
-            .onNodeWithText("Settings")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .height
-        val sectionTitle = compose
-            .onNodeWithText("Privacy")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .height
-        val itemTitle = compose
-            .onNodeWithText("Biometric privacy lock")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .height
+        ui.showSettings()
 
         // THEN
-        assertTrue(screenTitle > sectionTitle)
-        assertTrue(sectionTitle > itemTitle)
+        settings.assertSectionHierarchy()
     }
 
     @Test
-    fun givenTheApplicationsScreenWhenRenderedThenOnlyThePackageActionIsAvailable() {
+    fun givenNoAccountWhenAddAccountIsClickedThenOnboardingIsRequested() {
         // GIVEN
-        compose.setContent {
-            ShipWingTheme {
-                ApplicationsScreen(
-                    state = ApplicationsUiState(isLoading = false),
-                    onAction = {},
-                )
-            }
-        }
+        val scenario = ui.showApplications()
 
         // WHEN
-        val packageAction = compose.onNodeWithContentDescription("Enter package name")
-        val accountActions = compose.onAllNodesWithContentDescription("Add account")
+        apps.addAccount()
 
         // THEN
-        packageAction.assertIsDisplayed()
-        accountActions.assertCountEquals(0)
+        ui.onIdle { assertEquals(ApplicationsAction.AddAccountClicked, scenario.actions.single()) }
+        apps.assertTopBarActionsVisible()
+        apps.assertNoAccountShortcut()
     }
 
     @Test
     fun givenTheApplicationsScreenWhenPulledDownThenRefreshIsRequested() {
         // GIVEN
-        assumeFalse(compose.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH))
-        var refreshRequests = 0
-        compose.setContent {
-            ShipWingTheme {
-                ApplicationsScreen(
-                    state = ApplicationsUiState(isLoading = false),
-                    onAction = { action ->
-                        if (action == ApplicationsAction.RefreshClicked) {
-                            refreshRequests += 1
-                        }
-                    },
-                )
-            }
-        }
+        ui.requirePhoneLayout()
+        val scenario = ui.showApplications()
 
         // WHEN
-        compose.onNodeWithTag("applications-refresh-content").performTouchInput {
-            swipeDown(durationMillis = 1_000)
-        }
+        apps.pullToRefresh()
 
         // THEN
-        compose.runOnIdle {
-            assertEquals(1, refreshRequests)
-        }
+        ui.onIdle { assertEquals(ApplicationsAction.RefreshClicked, scenario.actions.single()) }
     }
 
     @Test
     fun givenNoApplicationsWhenRenderedThenTheEmptyStateFillsTheRefreshArea() {
         // GIVEN
-        assumeFalse(compose.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH))
-        compose.setContent {
-            ShipWingTheme {
-                ApplicationsScreen(
-                    state = ApplicationsUiState(isLoading = false),
-                    onAction = {},
-                )
-            }
-        }
+        ui.requirePhoneLayout()
 
         // WHEN
-        val refreshBounds = compose
-            .onNodeWithTag("applications-refresh-content")
-            .fetchSemanticsNode()
-            .boundsInRoot
-        val emptyStateBounds = compose
-            .onNodeWithTag("applications-empty-state")
-            .fetchSemanticsNode()
-            .boundsInRoot
+        ui.showApplications()
 
         // THEN
-        assertEquals(refreshBounds.top, emptyStateBounds.top, 1f)
-        assertEquals(refreshBounds.bottom, emptyStateBounds.bottom, 1f)
+        apps.assertEmptyStateFillsList()
     }
 
     @Test
     fun givenLightAndDarkThemesWhenRenderedTogetherThenLightHasGreaterSurfaceLuminance() {
         // GIVEN
-        compose.setContent {
+        val themes = listOf(false, true)
+
+        // WHEN
+        ui.render {
             Row(Modifier.fillMaxSize()) {
-                ShipWingTheme(darkTheme = false) {
-                    Surface(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {}
-                }
-                ShipWingTheme(darkTheme = true) {
-                    Surface(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {}
+                themes.forEach { dark ->
+                    ShipWingTheme(darkTheme = dark) {
+                        Surface(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {}
+                    }
                 }
             }
         }
 
+        // THEN
+        ui.screenshots.assertLeftSurfaceIsLighter()
+    }
+
+    @Test
+    fun givenAConnectedAccountWithNoAppsWhenRefreshIsClickedThenShipWingRequestsPlayDiscovery() {
+        // GIVEN
+        val scenario = ui.showApplications(AndroidTestFixtures.connectedApps())
+
         // WHEN
-        val pixels = compose.onRoot().captureToImage().toPixelMap()
-        val light = pixels[pixels.width / 4, pixels.height / 2].luminance()
-        val dark = pixels[pixels.width * 3 / 4, pixels.height / 2].luminance()
+        apps.refreshEmptyAccount()
 
         // THEN
-        assertTrue(light > dark)
+        ui.onIdle { assertEquals(ApplicationsAction.RefreshClicked, scenario.actions.single()) }
+        apps.assertNoAppsFor(FIXTURE_ACCOUNT)
     }
 }

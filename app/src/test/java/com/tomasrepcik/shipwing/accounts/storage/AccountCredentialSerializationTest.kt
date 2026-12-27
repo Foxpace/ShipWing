@@ -26,7 +26,7 @@ class AccountCredentialSerializationTest {
     }
 
     @Test
-    fun `Given a Google OAuth credential when encoded and decoded then every field round trips`() {
+    fun `Given a Google account when encoded then only the type and email are stored`() {
         // GIVEN
         val credential = TestFixtures.googleCredential()
 
@@ -34,13 +34,14 @@ class AccountCredentialSerializationTest {
         val decoded = (AccountCredential.decode(credential.encode()) as AppResult.Success).value
 
         // THEN
+        assertEquals("""{"type":"google_oauth","client_email":"qa@example.com"}""", credential.encode())
         assertEquals(credential, decoded)
     }
 
     @Test
     fun `Given a blank credential email when validated then a validation AppError is returned`() {
         // GIVEN
-        val credential = AccountCredential.GoogleOAuth(email = "", accessToken = "token")
+        val credential = AccountCredential.GoogleOAuth(email = "")
 
         // WHEN
         val validationResult = credential.validate()

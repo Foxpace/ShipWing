@@ -1,19 +1,14 @@
 package com.tomasrepcik.shipwing.accounts
 
+import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.accounts.Account
-import com.tomasrepcik.shipwing.accounts.AccountCredential
-import com.tomasrepcik.shipwing.accounts.AccountDataRemover
-import com.tomasrepcik.shipwing.accounts.AccountRepository
-import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
-import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
+import com.tomasrepcik.shipwing.testing.AppInstallationFixture
 import com.tomasrepcik.shipwing.testing.TestFixtures
-import com.tomasrepcik.shipwing.testing.FakeDownloadRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,11 +20,11 @@ class RemoveAccountUseCaseTest {
         val recordedCalls = mutableListOf<String>()
         val localAccountDataRemover = RecordingLocalData(recordedCalls)
         val googleAuthorizationRepository = RecordingAuthorization(recordedCalls)
-        val fakeDownloadRepository = FakeDownloadRepository()
+        val fixture = AppInstallationFixture(StandardTestDispatcher(testScheduler), scope = backgroundScope)
         val useCase = RemoveAccountUseCase(
             FakeAccounts(),
             googleAuthorizationRepository,
-            fakeDownloadRepository,
+            fixture.useCase,
             localAccountDataRemover,
         )
 
@@ -39,7 +34,7 @@ class RemoveAccountUseCaseTest {
         // THEN
         assertEquals(AppResult.Success(Unit), accountRemovalResult)
         assertEquals(listOf("revoke", "localData"), recordedCalls)
-        assertEquals(listOf(TestFixtures.accountId), fakeDownloadRepository.cancelledAccountDownloads)
+        assertEquals(listOf(TestFixtures.accountId), fixture.downloads.cancelledAccountDownloads)
         assertEquals(listOf(TestFixtures.accountId), localAccountDataRemover.removedAccounts)
     }
 
@@ -51,7 +46,7 @@ class RemoveAccountUseCaseTest {
         val useCase = RemoveAccountUseCase(
             FakeAccounts(),
             RecordingAuthorization(),
-            FakeDownloadRepository(),
+            AppInstallationFixture(StandardTestDispatcher(testScheduler), scope = backgroundScope).useCase,
             localAccountDataRemover,
         )
 
@@ -68,6 +63,7 @@ class RemoveAccountUseCaseTest {
     ) : GoogleAuthorizationRepository {
         override suspend fun loadEmailAddress(accessToken: String): AppResult<String> = error("Not used")
 
+        override suspend fun clearAccessToken(accessToken: String): AppResult<Unit> = AppResult.Success(Unit)
         override suspend fun refreshAccessToken(email: String): AppResult<String> = error("Not used")
 
         override suspend fun revoke(email: String): AppResult<Unit> {
@@ -93,15 +89,12 @@ class RemoveAccountUseCaseTest {
         override fun observeAccounts(): Flow<AppResult<List<Account>>> = emptyFlow()
         override suspend fun accounts(): AppResult<List<Account>> = AppResult.Success(emptyList())
         override suspend fun importServiceAccount(json: String): AppResult<AccountId> = error("Not used")
-        override suspend fun saveGoogleAccount(email: String, accessToken: String): AppResult<AccountId> =
+        override suspend fun saveGoogleAccount(email: String): AppResult<AccountId> =
             error("Not used")
 
         override suspend fun credential(accountId: AccountId): AppResult<AccountCredential> = AppResult.Success(
-            AccountCredential.GoogleOAuth("qa@example.com", "token"),
+            AccountCredential.GoogleOAuth("qa@example.com"),
         )
 
-        override suspend fun updateLabel(accountId: AccountId, label: String): AppResult<Unit> = error("Not used")
-        override suspend fun disconnect(accountId: AccountId): AppResult<Unit> = error("Not used")
-        override suspend fun markRefreshed(accountId: AccountId): AppResult<Unit> = error("Not used")
     }
 }

@@ -85,14 +85,12 @@ internal class ApkInspector(
         var count = input.read(buffer)
 
         while (count >= 0) {
-            if (count > 0) {
-                total += count
-                if (total > MAX_APK_BYTES) {
-                    buffer.fill(0)
-                    return createApkVerificationFailure(APK_REASON_SIZE_LIMIT)
-                }
-                output.write(buffer, 0, count)
+            total += count
+            if (total > MAX_APK_BYTES) {
+                buffer.fill(0)
+                return createApkVerificationFailure(APK_REASON_SIZE_LIMIT)
             }
+            output.write(buffer, 0, count)
             count = input.read(buffer)
         }
 

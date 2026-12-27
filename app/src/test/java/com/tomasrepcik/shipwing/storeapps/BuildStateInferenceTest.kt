@@ -1,6 +1,5 @@
 package com.tomasrepcik.shipwing.storeapps
 
-import com.tomasrepcik.shipwing.storeapps.BuildState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,5 +50,47 @@ class BuildStateInferenceTest {
 
         // THEN
         assertEquals(BuildState.INCOMPATIBLE, inferredStoreAppBuildState)
+    }
+
+    @Test
+    fun `Given installed and remote versions when build state is derived then their ordering defines the state`() {
+        // GIVEN
+        val remoteAndInstalledVersions = listOf(
+            42L to null,
+            42L to 42L,
+            43L to 42L,
+            41L to 42L,
+        )
+
+        // WHEN
+        val buildStates = remoteAndInstalledVersions.map { (remoteVersion, installedVersion) ->
+            inferObservedBuildState(BuildState.AVAILABLE, remoteVersion, installedVersion, hasDownloadedApkSet = false)
+        }
+
+        // THEN
+        assertEquals(
+            listOf(BuildState.AVAILABLE, BuildState.INSTALLED, BuildState.UPDATE, BuildState.DOWNGRADE),
+            buildStates,
+        )
+    }
+
+    @Test
+    fun `Given a requested version when comparing with the installed version then the operation matches`() {
+        // GIVEN
+        val installedVersions = listOf(null, 41L, 42L, 43L)
+
+        // WHEN
+        val actions = installedVersions.map { determineInstallationAction(42L, it) }
+
+        // THEN
+        assertEquals(
+            listOf(
+                InstallationAction.INSTALL,
+                InstallationAction.UPDATE,
+                InstallationAction.REINSTALL,
+                InstallationAction.DOWNGRADE,
+            ),
+            actions,
+        )
     }
 }

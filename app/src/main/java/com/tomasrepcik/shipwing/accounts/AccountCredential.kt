@@ -31,25 +31,18 @@ sealed interface AccountCredential {
     data class GoogleOAuth(
         @SerialName("client_email")
         override val email: String,
-        @SerialName("access_token")
-        val accessToken: String,
     ) : AccountCredential
 
-    fun encode(): String = codec.encodeToString(serializer(), this)
+    fun encode(): String = codec.encodeToString<AccountCredential>(this)
 
     fun validate(): AppResult<AccountCredential> {
         if (email.isBlank()) return createCredentialValidationFailure("Credential email is blank")
         val credentialError = when (this) {
-            is GoogleOAuth -> findValidationError()
+            is GoogleOAuth -> null
             is ServiceAccount -> findValidationError()
         }
         if (credentialError != null) return AppResult.Failure(credentialError)
         return AppResult.Success(this)
-    }
-
-    private fun GoogleOAuth.findValidationError(): AppError? {
-        if (accessToken.isBlank()) return createCredentialValidationError("OAuth access token is blank")
-        return null
     }
 
     private fun ServiceAccount.findValidationError(): AppError? {
@@ -84,7 +77,7 @@ sealed interface AccountCredential {
             val decodedCredentialResult = runAsAppResult(
                 { cause -> createCredentialValidationError(cause.message.orEmpty(), cause) },
             ) {
-                codec.decodeFromString(serializer(), value)
+                codec.decodeFromString<AccountCredential>(value)
             }
             return when (decodedCredentialResult) {
                 is AppResult.Success -> decodedCredentialResult.value.validate()

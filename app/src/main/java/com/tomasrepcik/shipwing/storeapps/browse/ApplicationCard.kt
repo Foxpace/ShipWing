@@ -5,94 +5,81 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.design.AppTile
-import com.tomasrepcik.shipwing.platform.design.ShipWingCard
 import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
-import com.tomasrepcik.shipwing.platform.design.StatusPill
-import com.tomasrepcik.shipwing.platform.design.StatusTone
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackage
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.storeapps.icons.AppIcon
+import com.tomasrepcik.shipwing.storeapps.manage.BuildAction
+import com.tomasrepcik.shipwing.storeapps.manage.InstallationStatus
 
 @Composable
-fun ApplicationCard(
-    storeAppPackage: StoreAppPackage,
-    onOpen: () -> Unit,
-    onFavoriteToggle: () -> Unit,
+internal fun ApplicationCard(
+    state: ApplicationCardState,
+    onAction: (ApplicationsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ShipWingCard(modifier = modifier.fillMaxWidth(), onClick = onOpen) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+    val app = state.app
+    val build = app.latestBuild
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        onClick = { onAction(ApplicationsAction.ApplicationClicked(app.storeAppPackageId)) },
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = ShipWingSpacing.rowPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppTile(storeAppPackage.displayName)
-            ApplicationIdentity(storeAppPackage, Modifier.weight(1f))
-            FavoriteButton(storeAppPackage, onFavoriteToggle)
-        }
-    }
-}
-
-@Composable
-private fun ApplicationIdentity(storeAppPackage: StoreAppPackage, modifier: Modifier = Modifier) {
-    val (statusLabel, statusTone) = determineApplicationStatus(storeAppPackage)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact / 2)) {
-        Text(storeAppPackage.displayName, style = MaterialTheme.typography.titleMedium)
-        Text(
-            storeAppPackage.storeAppPackageId.packageName,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(ShipWingSpacing.compact)) {
-            StatusPill(storeAppPackage.accountLabel)
-            StatusPill(statusLabel, statusTone)
-        }
-    }
-}
-
-@Composable
-private fun FavoriteButton(storeAppPackage: StoreAppPackage, onFavoriteToggle: () -> Unit) {
-    val icon: ImageVector = if (storeAppPackage.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder
-    val description = stringResource(
-        if (storeAppPackage.isFavorite) R.string.applications_remove_favorite else R.string.applications_add_favorite,
-    )
-    val tint = if (storeAppPackage.isFavorite) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    IconButton(onClick = onFavoriteToggle) {
-        Icon(imageVector = icon, contentDescription = description, tint = tint)
-    }
-}
-
-@Composable
-private fun determineApplicationStatus(storeAppPackage: StoreAppPackage): Pair<String, StatusTone> {
-    val hasUpdate = storeAppPackage.latestVersionCode != null &&
-        (storeAppPackage.installedVersionCode == null ||
-            storeAppPackage.latestVersionCode > storeAppPackage.installedVersionCode)
-    return if (hasUpdate) {
-        stringResource(R.string.applications_update_version, storeAppPackage.latestVersionCode) to StatusTone.ACCENT
-    } else {
-        val label = stringResource(
-            if (storeAppPackage.installedVersionCode == null) {
-                R.string.applications_filter_not_installed
+            if (build == null || state.installButton == null) {
+                ApplicationHeader(state)
             } else {
-                R.string.applications_up_to_date
-            },
-        )
-        label to StatusTone.SUCCESS
+                BuildAction(
+                    button = state.installButton,
+                    onInstall = { onAction(ApplicationsAction.InstallClicked(build)) },
+                ) {
+                    ApplicationHeader(state)
+                }
+            }
+            state.installation?.let { InstallationStatus(it) }
+        }
     }
+}
+
+@Composable
+private fun ApplicationHeader(state: ApplicationCardState) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppIcon(state.icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(state.app.displayName, style = MaterialTheme.typography.titleMedium)
+            if (state.showPackageName) {
+                Text(
+                    state.app.storeAppPackageId.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                releaseLabel(state.app.latestBuild),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun releaseLabel(build: StoreAppBuild?): String = when {
+    build == null -> stringResource(R.string.details_empty_title)
+    build.releaseName.isBlank() || build.releaseName == build.versionCode.toString() ->
+        stringResource(R.string.build_number_label, build.versionCode)
+    else -> stringResource(R.string.release_and_build, build.releaseName, build.versionCode)
 }

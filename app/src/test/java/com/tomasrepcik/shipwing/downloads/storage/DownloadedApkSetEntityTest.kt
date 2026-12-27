@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.downloads.storage
 
+import com.tomasrepcik.shipwing.testing.TestClock
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
@@ -7,7 +8,6 @@ import com.tomasrepcik.shipwing.testing.DataFixtures
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,7 +80,7 @@ class DownloadedApkSetEntityTest {
         assertEquals(AppErrorCode.VALIDATION, (storedApkFileKeysResult as AppResult.Failure).error.code)
     }
 
-    private fun fixedClock(): Clock = Clock.fixed(Instant.ofEpochMilli(1_234), ZoneOffset.UTC)
+    private fun fixedClock(): Clock = TestClock(Instant.ofEpochMilli(1_234))
 
     private companion object {
         const val SECOND_ID = "00000000-0000-0000-0000-000000000002"

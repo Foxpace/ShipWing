@@ -1,107 +1,153 @@
 package com.tomasrepcik.shipwing.notifications
 
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotification
-import com.tomasrepcik.shipwing.notifications.PublishedBuildNotificationRepository
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationSource
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPolicy
-import com.tomasrepcik.shipwing.notifications.NotifyAboutStoreAppBuildsUseCase
-import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
+import com.tomasrepcik.shipwing.storeapps.TrackType
+import com.tomasrepcik.shipwing.storeapps.UNLISTED
+import com.tomasrepcik.shipwing.testing.StoreAppBuildNotificationsFixture
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotifyAboutStoreAppBuildsUseCaseTest {
-    private lateinit var source: RecordingSource
-    private lateinit var ledger: RecordingLedger
-    private lateinit var publisher: RecordingPublisher
-    private lateinit var sut: NotifyAboutStoreAppBuildsUseCase
+    private val fixture = StoreAppBuildNotificationsFixture()
+    private val apps = fixture.apps
+    private val internal = TestFixtures.build()
+    private val production = internal.copy(track = "production", trackType = TrackType.PRODUCTION, versionCode = 41)
+    private val key = internal.id
 
-    @Before
-    fun setUp() {
-        source = RecordingSource(NOTIFICATION)
-        ledger = RecordingLedger()
-        publisher = RecordingPublisher()
-        sut = NotifyAboutStoreAppBuildsUseCase(
-            source,
-            ledger,
-            StoreAppBuildNotificationPolicy(FakeSettingsRepository()),
-            publisher,
-        )
+    @Test
+    fun `Given duplicate internal builds and no saved lane when notified then one update is published`() = runTest {
+        // GIVEN
+        val keys = listOf(key, key)
+
+        // WHEN
+        val result = fixture.notify(keys)
+
+        // THEN
+        assertEquals(AppResult.Success(Unit), result)
+        assertEquals(listOf(key), fixture.published)
+        assertEquals(setOf(key), fixture.handled)
     }
 
     @Test
-    fun `Given duplicate allowed builds when notifications run then one is published and marked handled`() = runTest {
+    fun `Given an already handled build when notified then loading and publication are skipped`() = runTest {
         // GIVEN
-        val duplicateKeys = listOf(KEY, KEY)
+        fixture.handled += key
 
         // WHEN
-        val notificationResult = sut(duplicateKeys)
+        val result = fixture.notify(listOf(key))
 
         // THEN
-        assertEquals(AppResult.Success(Unit), notificationResult)
-        assertEquals(listOf(KEY), source.loaded)
-        assertEquals(listOf(KEY), ledger.marked)
-        assertEquals(1, publisher.published.size)
+        assertEquals(AppResult.Success(Unit), result)
+        assertTrue(apps.observedDetails.isEmpty())
+        assertTrue(fixture.published.isEmpty())
     }
 
     @Test
-    fun `Given an already handled build when notifications run then loading and publication are skipped`() = runTest {
+    fun `Given production and a higher internal build when no lane is saved then only production is sent`() = runTest {
         // GIVEN
-        ledger.handled += KEY
+        apps.builds.value = AppResult.Success(listOf(internal, production))
 
         // WHEN
-        val notificationResult = sut(listOf(KEY))
+        fixture.notify(listOf(key, production.id))
 
         // THEN
-        assertEquals(AppResult.Success(Unit), notificationResult)
-        assertEquals(emptyList<StoreAppBuildId>(), source.loaded)
-        assertEquals(emptyList<StoreAppBuildId>(), ledger.marked)
-        assertEquals(0, publisher.published.size)
+        assertEquals(listOf(production.id), fixture.published)
+        assertEquals(listOf(internal.storeAppPackageId), apps.observedDetails)
     }
 
-    private class RecordingSource(
-        private val storeAppBuildNotification: StoreAppBuildNotification,
-    ) : StoreAppBuildNotificationSource {
-        val loaded = mutableListOf<StoreAppBuildId>()
+    @Test
+    fun `Given a custom lane when updates arrive then only the exact selected lane is sent`() = runTest {
+        // GIVEN
+        val custom = internal.copy(track = "QA group", trackType = TrackType.CLOSED)
+        apps.builds.value = AppResult.Success(listOf(custom, production))
+        apps.settings.selectTrack(custom.storeAppPackageId, custom.track)
 
-        override suspend fun notification(key: StoreAppBuildId): AppResult<StoreAppBuildNotification?> {
-            loaded += key
-            return AppResult.Success(storeAppBuildNotification)
-        }
+        // WHEN
+        fixture.notify(listOf(custom.id, production.id))
+
+        // THEN
+        assertEquals(listOf(custom.id), fixture.published)
     }
 
-    private class RecordingLedger(
-        val handled: MutableSet<StoreAppBuildId> = mutableSetOf(),
-    ) : PublishedBuildNotificationRepository {
-        val marked = mutableListOf<StoreAppBuildId>()
+    @Test
+    fun `Given a manual lookup when a new build arrives then only published builds determine the lane`() = runTest {
+        // GIVEN
+        val lookup = internal.copy(track = "manual", lifecycleStatus = "available", versionCode = 99)
+        apps.builds.value = AppResult.Success(listOf(lookup, internal))
 
-        override suspend fun wasHandled(key: StoreAppBuildId): AppResult<Boolean> = AppResult.Success(key in handled)
+        // WHEN
+        fixture.notify(listOf(key, lookup.id))
 
-        override suspend fun markHandled(key: StoreAppBuildId): AppResult<Unit> {
-            handled += key
-            marked += key
-            return AppResult.Success(Unit)
-        }
+        // THEN
+        assertEquals(listOf(key), fixture.published)
     }
 
-    private class RecordingPublisher : StoreAppBuildNotificationPublisher {
-        val published = mutableListOf<StoreAppBuildNotification>()
+    @Test
+    fun `Given a retired update when pending notifications run then only the current build is sent`() = runTest {
+        // GIVEN
+        val retired = internal.copy(versionCode = 43, lifecycleStatus = UNLISTED)
+        apps.builds.value = AppResult.Success(listOf(internal, retired))
 
-        override fun createChannel(): AppResult<Unit> = AppResult.Success(Unit)
+        // WHEN
+        fixture.notify(listOf(retired.id, key))
 
-        override fun publish(notification: StoreAppBuildNotification): AppResult<Unit> {
-            published += notification
-            return AppResult.Success(Unit)
-        }
+        // THEN
+        assertEquals(listOf(key), fixture.published)
+        assertEquals(setOf(retired.id, key), fixture.handled)
     }
 
-    private companion object {
-        val NOTIFICATION = TestFixtures.notification()
-        val KEY = NOTIFICATION.key
+    @Test
+    fun `Given no installed app when notified then nothing is published`() = runTest {
+        // GIVEN
+        apps.applications.value = AppResult.Success(listOf(TestFixtures.storeAppPackage(installedVersionCode = null)))
+        // WHEN
+        fixture.notify(listOf(key))
+        // THEN
+        assertTrue(fixture.published.isEmpty())
+    }
+
+    @Test
+    fun `Given a newer installed version when notified then nothing is published`() = runTest {
+        // GIVEN
+        apps.applications.value = AppResult.Success(listOf(TestFixtures.storeAppPackage(installedVersionCode = 45)))
+        // WHEN
+        fixture.notify(listOf(key))
+        // THEN
+        assertTrue(fixture.published.isEmpty())
+    }
+
+    @Test
+    fun `Given settings cannot be read when notified then failure is preserved without marking handled`() = runTest {
+        // GIVEN
+        val failure = AppResult.Failure(AppError(AppErrorCode.STORAGE, "unavailable"))
+        apps.settings.selectedTracks.value = failure
+        // WHEN
+        val result = fixture.notify(listOf(key))
+        // THEN
+        assertEquals(failure, result)
+        assertTrue(fixture.handled.isEmpty())
+    }
+
+    @Test
+    fun `Given two new builds when the first publication fails then only that build is retried`() = runTest {
+        // GIVEN
+        val newer = internal.copy(versionCode = 43)
+        apps.builds.value = AppResult.Success(listOf(internal, newer))
+        fixture.failFirstPublication(key)
+
+        // WHEN
+        val first = fixture.notify(listOf(key, newer.id))
+        val second = fixture.notify(emptyList())
+
+        // THEN
+        assertTrue(first is AppResult.Failure)
+        assertEquals(AppResult.Success(Unit), second)
+        assertEquals(listOf(key, newer.id, key), fixture.published)
+        assertEquals(setOf(key, newer.id), fixture.handled)
     }
 }

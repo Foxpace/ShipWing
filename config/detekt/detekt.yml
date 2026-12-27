@@ -1,5 +1,5 @@
 # Rules here encode the parts of architecture.md that static analysis can verify.
-# Package-layer dependencies and exact MVI stream shapes still require architectural tests.
+# The architecture JVM tests check layer dependencies and MVI stream types.
 
 complexity:
   CognitiveComplexMethod:
@@ -7,7 +7,7 @@ complexity:
     allowedComplexity: 12
   ComplexCondition:
     active: true
-    allowedConditions: 4
+    allowedConditions: 2
   CyclomaticComplexMethod:
     active: true
     allowedComplexity: 12
@@ -21,7 +21,9 @@ complexity:
       - Composable
   NestedBlockDepth:
     active: true
-    allowedDepth: 4
+    allowedDepth: 2
+    ignoreAnnotated:
+      - Composable
 
 coroutines:
   CoroutineLaunchedInTestWithoutRunTest:
@@ -76,10 +78,6 @@ naming:
 potential-bugs:
   CastNullableToNonNullableType:
     active: true
-  DontDowncastCollectionTypes:
-    active: true
-  DoubleMutabilityForCollection:
-    active: true
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
   ExitOutsideMain:
@@ -93,6 +91,15 @@ potential-bugs:
   UnsafeCallOnNullableType:
     active: true
 
+standard-library:
+  NestedScopeFunctions:
+    active: true
+    allowedDepth: 2
+  DontDowncastCollectionTypes:
+    active: true
+  DoubleMutabilityForCollection:
+    active: true
+
 style:
   DataClassShouldBeImmutable:
     active: true
@@ -101,16 +108,39 @@ style:
     comments:
       - 'FIXME:'
       - 'STOPSHIP:'
+  ForbiddenAnnotation:
+    active: true
+    annotations:
+      - value: 'android.annotation.SuppressLint'
+        reason: 'Fix the Android lint finding.'
+  ForbiddenSuppress:
+    active: true
+    rules:
+      - ComplexCondition
+      - NestedBlockDepth
+      - NestedScopeFunctions
+      - TooManyFunctions
   ForbiddenImport:
     active: true
     forbiddenImports:
+      - 'kotlin.reflect.full.*: Use Kotlin metadata in architecture tests.'
+      - 'java.lang.reflect.Proxy: Use a typed fake.'
       - 'kotlinx.coroutines.GlobalScope: Use a lifecycle-aware or injected CoroutineScope.'
   ForbiddenMethodCall:
     active: true
     methods:
       - kotlin.io.print
       - kotlin.io.println
+      - android.util.Log.v
+      - android.util.Log.d
+      - android.util.Log.i
+      - android.util.Log.w
+      - android.util.Log.e
+      - android.util.Log.wtf
+      - java.lang.Throwable.printStackTrace
       - java.lang.Thread.sleep
+      - java.lang.System.currentTimeMillis
+      - java.lang.Class.forName
       - androidx.compose.runtime.collectAsState
   LoopWithTooManyJumpStatements:
     active: true

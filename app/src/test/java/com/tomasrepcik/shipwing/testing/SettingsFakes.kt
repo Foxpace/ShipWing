@@ -1,31 +1,35 @@
 package com.tomasrepcik.shipwing.testing
 
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.settings.ShipWingSettings
-import com.tomasrepcik.shipwing.settings.StoreAppNotificationRules
-import com.tomasrepcik.shipwing.settings.TrackNotificationRules
-import com.tomasrepcik.shipwing.settings.NotificationStatus
-import com.tomasrepcik.shipwing.settings.ThemeMode
-import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.settings.SecureDataEraser
 import com.tomasrepcik.shipwing.settings.SettingsRepository
+import com.tomasrepcik.shipwing.settings.ShipWingSettings
+import com.tomasrepcik.shipwing.settings.ThemeMode
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeSettingsRepository(
     initialSettings: AppResult<ShipWingSettings> = AppResult.Success(ShipWingSettings()),
-    initialNotifications: AppResult<StoreAppNotificationRules> =
-        AppResult.Success(StoreAppNotificationRules()),
+    backgroundedAt: Long? = null,
+    private val recordBackgroundedResult: AppResult<Unit> = AppResult.Success(Unit),
 ) : SettingsRepository {
+    val selectedTracks = MutableStateFlow<AppResult<Map<StoreAppPackageId, String>>>(AppResult.Success(emptyMap()))
+    override fun observeSelectedTracks() = selectedTracks
+    override suspend fun selectTrack(storeAppPackageId: StoreAppPackageId, track: String): AppResult<Unit> {
+        val current = selectedTracks.value
+        if (current is AppResult.Failure) return current
+        selectedTracks.value = AppResult.Success((current as AppResult.Success).value + (storeAppPackageId to track))
+        return AppResult.Success(Unit)
+    }
+    override suspend fun rememberDefaultTrack(storeAppPackageId: StoreAppPackageId, track: String): AppResult<Unit> {
+        val current = selectedTracks.value
+        if (current is AppResult.Failure) return current
+        if (storeAppPackageId in (current as AppResult.Success).value) return AppResult.Success(Unit)
+        return selectTrack(storeAppPackageId, track)
+    }
     val settingsState = MutableStateFlow(initialSettings)
-    val storeAppNotificationRules = MutableStateFlow(initialNotifications)
-    var backgroundedResult: AppResult<Long?> = AppResult.Success(null)
-    var setPrivacyLockResult: AppResult<Unit> = AppResult.Success(Unit)
-    var recordBackgroundedResult: AppResult<Unit> = AppResult.Success(Unit)
-    var saveStoreAppNotificationsResult: AppResult<Unit> = AppResult.Success(Unit)
-    val savedTrackRules = mutableListOf<TrackNotificationRules?>()
-    val observedStoreAppPackageIds = mutableListOf<StoreAppPackageId>()
+    private var lastBackgroundTime: Long? = backgroundedAt
     var consumeBackgroundedCalls = 0
         private set
     var recordedBackgroundedAt: Long? = null
@@ -38,18 +42,12 @@ class FakeSettingsRepository(
         return settingsState
     }
 
-    override fun observeStoreAppNotifications(
-        storeAppPackageId: StoreAppPackageId,
-    ): Flow<AppResult<StoreAppNotificationRules>> {
-        observedStoreAppPackageIds += storeAppPackageId
-        return storeAppNotificationRules
-    }
-
     override suspend fun settings(): AppResult<ShipWingSettings> = settingsState.value
 
-    override suspend fun setPrivacyLock(enabled: Boolean): AppResult<Unit> {
-        if (setPrivacyLockResult is AppResult.Failure) return setPrivacyLockResult
-        return updateSettings { current -> current.copy(privacyLockEnabled = enabled) }
+    override suspend fun markIntroductionSeen() = updateSettings { it.copy(introductionSeen = true) }
+
+    override suspend fun setPrivacyLock(enabled: Boolean) = updateSettings { current ->
+        current.copy(privacyLockEnabled = enabled)
     }
 
     override suspend fun setAllowCellularMetadata(enabled: Boolean): AppResult<Unit> = updateSettings { current ->
@@ -62,30 +60,16 @@ class FakeSettingsRepository(
 
     override suspend fun consumePrivacyBackgroundedAt(): AppResult<Long?> {
         consumeBackgroundedCalls += 1
-        val result = backgroundedResult
-        if (result is AppResult.Success) backgroundedResult = AppResult.Success(null)
-        return result
+        val previous = lastBackgroundTime
+        lastBackgroundTime = null
+        return AppResult.Success(previous)
     }
 
     override suspend fun setPrivacyBackgroundedAt(epochMillis: Long): AppResult<Unit> {
         if (recordBackgroundedResult is AppResult.Failure) return recordBackgroundedResult
         recordedBackgroundedAt = epochMillis
-        backgroundedResult = AppResult.Success(epochMillis)
+        lastBackgroundTime = epochMillis
         return AppResult.Success(Unit)
-    }
-
-    override suspend fun setTrackNotifications(trackType: TrackType, status: NotificationStatus): AppResult<Unit> =
-        updateSettings { current ->
-            val updatedTrackRules = current.trackNotificationRules.copyWithStatus(trackType, status)
-            current.copy(trackNotificationRules = updatedTrackRules)
-        }
-
-    override suspend fun setStoreAppNotifications(
-        storeAppPackageId: StoreAppPackageId,
-        trackRules: TrackNotificationRules?,
-    ): AppResult<Unit> {
-        savedTrackRules += trackRules
-        return saveStoreAppNotificationsResult
     }
 
 

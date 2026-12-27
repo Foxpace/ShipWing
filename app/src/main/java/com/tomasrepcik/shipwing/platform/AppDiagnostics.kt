@@ -1,32 +1,35 @@
 package com.tomasrepcik.shipwing.platform
 
-import java.util.logging.Level
-import java.util.logging.Logger
-
 object AppDiagnostics {
-    private val logger = Logger.getLogger(LOG_TAG)
-    private val recentIssues = ArrayDeque<DiagnosticIssue>()
+    private val pendingIssues = ArrayDeque<DiagnosticIssue>()
+    private var recorder: ((DiagnosticIssue) -> Unit)? = null
 
-    fun recordError(error: AppError, operation: String? = null) {
-        val issue = error.toDiagnosticIssue(operation)
-        synchronized(recentIssues) {
-            if (recentIssues.size == MAX_RECENT_ISSUES) recentIssues.removeFirst()
-            recentIssues.addLast(issue)
+    internal fun record(issue: DiagnosticIssue) {
+        synchronized(pendingIssues) {
+            val active = recorder
+            if (active == null) {
+                if (pendingIssues.size == MAX_RECENT_ISSUES) pendingIssues.removeFirst()
+                pendingIssues.addLast(issue)
+            } else active(issue)
         }
-        logger.log(Level.SEVERE, issue.message())
     }
 
-    fun recentIssues(): List<DiagnosticIssue> = synchronized(recentIssues) {
-        recentIssues.toList()
+    fun connectRecorder(record: ((DiagnosticIssue) -> Unit)?) {
+        synchronized(pendingIssues) {
+            recorder = record
+            if (record != null) {
+                while (pendingIssues.isNotEmpty()) record(pendingIssues.removeFirst())
+            }
+        }
+    }
+
+    fun recentIssues(): List<DiagnosticIssue> = synchronized(pendingIssues) {
+        pendingIssues.toList()
     }
 
     fun clearRecentIssues() {
-        synchronized(recentIssues) { recentIssues.clear() }
+        synchronized(pendingIssues) { pendingIssues.clear() }
     }
 
-    fun message(error: AppError, operation: String? = null): String =
-        error.toDiagnosticIssue(operation).message()
-
-    private const val LOG_TAG = "ShipWing"
     private const val MAX_RECENT_ISSUES = 100
 }

@@ -10,6 +10,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Info
+import com.tomasrepcik.shipwing.platform.design.NavigationSetting
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,43 +26,50 @@ import com.tomasrepcik.shipwing.platform.design.LoadingState
 import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
 import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
 import com.tomasrepcik.shipwing.platform.design.ShipWingTopBar
-import com.tomasrepcik.shipwing.settings.AppearanceSetting
-import com.tomasrepcik.shipwing.settings.CellularMetadataSetting
-import com.tomasrepcik.shipwing.settings.LocalDataSetting
-import com.tomasrepcik.shipwing.settings.NotificationSettings
-import com.tomasrepcik.shipwing.settings.PrivacyLockSetting
 
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     onAction: (SettingsAction) -> Unit,
-    showEraseConfirmation: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            ShipWingTopBar(stringResource(R.string.settings_title))
+            ShipWingTopBar(
+                title = stringResource(R.string.settings_title),
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                onNavigationClick = { onAction(SettingsAction.BackClicked) },
+            )
         },
     ) { padding ->
-        when {
-            state.isLoading -> LoadingState(Modifier.padding(padding))
-            state.error != null -> ErrorScreen(
-                error = state.error,
-                title = stringResource(R.string.settings_title),
-                modifier = Modifier.padding(padding),
-                actionLabel = stringResource(R.string.action_retry),
-                onActionClick = { onAction(SettingsAction.RetryClicked) },
-            )
-            else -> SettingsContent(state, onAction, Modifier.padding(padding))
-        }
+        SettingsScreenContent(state, onAction, Modifier.padding(padding))
     }
-    if (showEraseConfirmation) {
+    if (state.eraseState == EraseState.AWAITING_CONFIRMATION) {
         EraseAllDataConfirmation(
             onConfirm = { onAction(SettingsAction.EraseAllConfirmed) },
             onDismiss = { onAction(SettingsAction.EraseAllCancelled) },
         )
+    }
+}
+
+@Composable
+private fun SettingsScreenContent(
+    state: SettingsUiState,
+    onAction: (SettingsAction) -> Unit,
+    modifier: Modifier,
+) {
+    when {
+        state.isLoading -> LoadingState(modifier)
+        state.error != null -> ErrorScreen(
+            error = state.error,
+            title = stringResource(R.string.settings_title),
+            modifier = modifier,
+            actionLabel = stringResource(R.string.action_retry),
+            onActionClick = { onAction(SettingsAction.RetryClicked) },
+        )
+        else -> SettingsContent(state, onAction, modifier)
     }
 }
 
@@ -70,6 +83,10 @@ private fun SettingsContent(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(bottom = ShipWingSpacing.section),
     ) {
+        SettingsSectionTitle(stringResource(R.string.accounts_title))
+        NavigationSetting(stringResource(R.string.settings_manage_accounts), Icons.Outlined.ManageAccounts) {
+            onAction(SettingsAction.OpenAccounts)
+        }
         PrivacyLockSetting(
             enabled = state.settings.privacyLockEnabled,
             onEnabledChange = { enabled ->
@@ -84,12 +101,14 @@ private fun SettingsContent(
             enabled = state.settings.allowCellularMetadata,
             onEnabledChange = { enabled -> onAction(SettingsAction.CellularMetadataChanged(enabled)) },
         )
-        NotificationSettings(
-            trackNotificationRules = state.settings.trackNotificationRules,
-            onStatusChange = { trackType, status ->
-                onAction(SettingsAction.TrackNotificationsChanged(trackType, status))
-            },
-        )
+        SettingsSectionTitle(stringResource(R.string.introduction_help))
+        NavigationSetting(stringResource(R.string.introduction_title), Icons.Outlined.Info) {
+            onAction(SettingsAction.OpenIntroduction)
+        }
+        SettingsSectionTitle(stringResource(R.string.settings_diagnostics))
+        NavigationSetting(stringResource(R.string.diagnostics_title), Icons.Outlined.BugReport) {
+            onAction(SettingsAction.OpenDiagnostics)
+        }
         LocalDataSetting(onEraseAll = { onAction(SettingsAction.EraseAllClicked) })
     }
 }
@@ -119,5 +138,5 @@ private fun EraseAllDataConfirmation(
 @Preview(showBackground = true)
 @Composable
 private fun SettingsPreview() {
-    ShipWingTheme { SettingsScreen(SettingsUiState(isLoading = false), {}, false) }
+    ShipWingTheme { SettingsScreen(SettingsUiState(isLoading = false), {}) }
 }

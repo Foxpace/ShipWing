@@ -1,29 +1,29 @@
 package com.tomasrepcik.shipwing.testing
 
+import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
+import com.tomasrepcik.shipwing.downloads.verification.ApkMetadata
+import com.tomasrepcik.shipwing.downloads.verification.ApkSetVerificationInput
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.storeapps.BuildState
-import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
 import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
-import com.tomasrepcik.shipwing.storeapps.storage.StoreAppPackageEntity
-import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildEntity
+import com.tomasrepcik.shipwing.storeapps.ApkAvailability
+import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.storeapps.googleplay.ApkTargetingDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.DeviceProfile
 import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayApkDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayApkSetDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayApksResponse
 import com.tomasrepcik.shipwing.storeapps.googleplay.GooglePlayAssetPackSliceDto
+import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreAppBuild
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreAppPackage
 import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreApps
-import com.tomasrepcik.shipwing.storeapps.googleplay.RemoteStoreAppBuild
 import com.tomasrepcik.shipwing.storeapps.googleplay.SdkDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.SdkTargetingDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.SplitApkVariantDto
 import com.tomasrepcik.shipwing.storeapps.googleplay.TargetingInfoDto
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
-import com.tomasrepcik.shipwing.downloads.verification.ApkMetadata
-import com.tomasrepcik.shipwing.downloads.verification.ApkSetVerificationInput
+import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildEntity
+import com.tomasrepcik.shipwing.storeapps.storage.StoreAppPackageEntity
 
 internal object DataFixtures {
     val accountId = TestFixtures.accountId.value
@@ -98,7 +98,6 @@ internal object DataFixtures {
         releaseName = "42",
         versionCode = versionCode,
         lifecycleStatus = "serving",
-        releaseNotes = "Notes",
     )
 
     fun storeAppPackageEntity(
@@ -126,9 +125,8 @@ internal object DataFixtures {
         releaseName = "42",
         versionCode = versionCode,
         lifecycleStatus = "serving",
-        buildState = BuildState.AVAILABLE.name,
+        apkAvailability = ApkAvailability.AVAILABLE,
         stateExplanation = null,
-        releaseNotes = "Notes",
         downloadSizeBytes = null,
         apkDownloadUrlsJson = null,
         discoveredAtEpochMillis = discoveredAt,

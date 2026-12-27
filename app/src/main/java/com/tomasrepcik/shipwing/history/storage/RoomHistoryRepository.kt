@@ -5,11 +5,9 @@ import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
 import com.tomasrepcik.shipwing.platform.asAppResult
+import com.tomasrepcik.shipwing.platform.toDiagnosticIssue
 import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.history.InstallationAttempt
-import com.tomasrepcik.shipwing.history.storage.InstallationAttemptDao
-import com.tomasrepcik.shipwing.history.storage.InstallationAttemptEntity
-import com.tomasrepcik.shipwing.history.storage.toDomain
 import com.tomasrepcik.shipwing.history.HistoryRepository
 import java.time.Clock
 import java.time.Duration
@@ -56,9 +54,8 @@ class RoomHistoryRepository(
         action = action.name,
         result = result.name,
         errorCode = error?.code?.name,
-        errorDiagnosticMessage = error?.context?.entries?.joinToString { errorContext ->
-            "${errorContext.key}=${errorContext.value}"
-        } ?: error?.diagnosticMessage,
+        errorDiagnosticMessage = error?.toDiagnosticIssue()?.context
+            ?.entries?.joinToString(),
     )
 
     companion object {

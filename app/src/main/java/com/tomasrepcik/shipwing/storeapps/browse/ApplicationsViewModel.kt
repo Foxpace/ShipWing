@@ -4,27 +4,31 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.R
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.UiText
 import com.tomasrepcik.shipwing.platform.createUiText
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
-import com.tomasrepcik.shipwing.accounts.AccountRepository
+import com.tomasrepcik.shipwing.platform.recordFailure
+import com.tomasrepcik.shipwing.platform.toUserNotice
+import com.tomasrepcik.shipwing.storeapps.InstalledAppsRepository
+import com.tomasrepcik.shipwing.storeapps.icons.ObserveInstalledIconsUseCase
+import com.tomasrepcik.shipwing.storeapps.manage.ManageStoreAppUseCase
 import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
-import kotlinx.coroutines.channels.Channel
+import com.tomasrepcik.shipwing.storeapps.refresh.StoreAppRefreshSummary
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class ApplicationsViewModel(
-    private val storeAppRepository: StoreAppRepository,
-    private val accountRepository: AccountRepository,
-    private val refreshStoreAppsUseCase: RefreshStoreAppsUseCase,
+    private val observeApplications: ObserveApplicationsUseCase,
+    private val refreshApps: RefreshStoreAppsUseCase,
+    private val manageApp: ManageStoreAppUseCase,
+    observeIcons: ObserveInstalledIconsUseCase,
+    private val installedApps: InstalledAppsRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ApplicationsUiState())
     val state: StateFlow<ApplicationsUiState> = _state.asStateFlow()
@@ -34,80 +38,64 @@ class ApplicationsViewModel(
     private var storeAppObservationJob: Job? = null
     private var storeAppRefreshJob: Job? = null
 
-    @Suppress("CyclomaticComplexMethod")
+    init {
+        viewModelScope.launch {
+            manageApp.operations.collect { operations ->
+                _state.update { it.copy(installations = operations) }
+            }
+        }
+        viewModelScope.launch {
+            observeIcons(state.map { it.applications }).collect { icons ->
+                _state.update { it.copy(icons = icons) }
+            }
+        }
+    }
+
     fun onAction(action: ApplicationsAction) {
         when (action) {
-            ApplicationsAction.ScreenOpened -> observeStoreApps()
-            ApplicationsAction.RetryClicked -> retryStoreAppObservation()
+            ApplicationsAction.AddAccountClicked -> sendEffect(ApplicationsEffect.NavigateToOnboarding)
+            ApplicationsAction.OpenIntroduction -> sendEffect(ApplicationsEffect.NavigateToIntroduction)
+            ApplicationsAction.OpenSettings -> sendEffect(ApplicationsEffect.NavigateToSettings)
+            is ApplicationsAction.InstallClicked -> manageApp.install(action.build)
+            is ApplicationsAction.InstallationAnswered -> manageApp.answerInstallation(action.answer)
+            ApplicationsAction.ScreenOpened -> openScreen()
+            ApplicationsAction.RetryClicked -> retryRefresh()
             ApplicationsAction.NoticeShown -> _state.update { currentState -> currentState.copy(notice = null) }
             ApplicationsAction.RefreshClicked -> refreshStoreApps()
-            ApplicationsAction.AddManualPackageClicked -> _state.update { currentState ->
-                currentState.copy(
-                    showManualPackageDialog = true,
-                    manualAccountId = currentState.manualAccountId
-                        ?: currentState.availableAccounts.firstOrNull()?.first,
-                )
-            }
-            is ApplicationsAction.ManualPackageChanged -> _state.update { currentState ->
-                currentState.copy(manualPackageName = action.packageName)
-            }
-            is ApplicationsAction.ManualAccountChanged -> _state.update { currentState ->
-                currentState.copy(manualAccountId = action.accountId)
-            }
-            ApplicationsAction.ManualPackageConfirmed -> addManualStorePackage()
-            ApplicationsAction.ManualPackageCancelled -> _state.update { currentState ->
-                currentState.copy(showManualPackageDialog = false, manualPackageName = "")
-            }
-            is ApplicationsAction.FavoriteClicked -> toggleApplicationFavorite(action.storeAppPackageId)
             is ApplicationsAction.ApplicationClicked -> sendEffect(
                 ApplicationsEffect.NavigateToDetails(action.storeAppPackageId),
             )
             is ApplicationsAction.QueryChanged -> _state.update { currentState ->
                 currentState.copy(query = action.query)
             }
-            is ApplicationsAction.FavoritesOnlyChanged ->
-                _state.update { currentState -> currentState.copy(favoritesOnly = action.isEnabled) }
-            is ApplicationsAction.AccountFilterChanged ->
-                _state.update { currentState -> currentState.copy(accountFilter = action.accountId) }
-            is ApplicationsAction.InstalledFilterChanged ->
-                _state.update { currentState -> currentState.copy(installedFilter = action.installedFilter) }
-            is ApplicationsAction.NewBuildsOnlyChanged ->
-                _state.update { currentState -> currentState.copy(newBuildsOnly = action.isEnabled) }
-            is ApplicationsAction.SortChanged -> _state.update { currentState ->
-                currentState.copy(sort = action.applicationSort)
-            }
-            is ApplicationsAction.GroupChanged -> _state.update { currentState ->
-                currentState.copy(group = action.applicationGroup)
-            }
         }
+    }
+
+    private fun openScreen() {
+        observeStoreApps()
+        viewModelScope.launch { installedApps.refreshAll().recordFailure("readInstalledApps") }
+    }
+
+    private fun retryRefresh() {
+        retryStoreAppObservation()
+        refreshStoreApps()
     }
 
     private fun observeStoreApps() {
         if (storeAppObservationJob?.isActive == true) return
         storeAppObservationJob = viewModelScope.launch {
-            combine(
-                storeAppRepository.observeStoreAppPackages(),
-                accountRepository.observeAccounts(),
-            ) { storeAppPackagesResult, accountsResult ->
-                storeAppPackagesResult to accountsResult
-            }.collect { (storeAppPackagesResult, accountsResult) ->
-                    when {
-                        storeAppPackagesResult is AppResult.Failure ->
-                            showStoreAppObservationError(storeAppPackagesResult)
-                        accountsResult is AppResult.Failure ->
-                            showStoreAppObservationError(accountsResult)
-                        storeAppPackagesResult is AppResult.Success &&
-                            accountsResult is AppResult.Success ->
-                            _state.update { currentState ->
-                                currentState.copy(
-                                    isLoading = false,
-                                    applications = storeAppPackagesResult.value,
-                                    accounts = accountsResult.value,
-                                    error = null,
-                                )
-                            }
-                    }
+            observeApplications().collect { overview ->
+                when (overview) {
+                    is AppResult.Success -> showOverview(overview.value)
+                    is AppResult.Failure -> showStoreAppObservationError(overview)
                 }
+            }
+        }
+    }
+
+    private fun showOverview(overview: ApplicationsOverview) {
+        _state.update {
+            it.copy(isLoading = false, applications = overview.apps, accounts = overview.accounts, error = null)
         }
     }
 
@@ -123,66 +111,39 @@ class ApplicationsViewModel(
     }
 
     private fun showStoreAppObservationError(observationFailure: AppResult.Failure) {
+        observationFailure.recordFailure("observeApps")
         _state.update { currentState ->
-            currentState.copy(isLoading = false, error = observationFailure.error)
+            currentState.copy(
+                isLoading = false,
+                error = observationFailure.error,
+                notice = observationFailure.error.toUserNotice().takeIf { currentState.applications.isNotEmpty() },
+            )
         }
     }
 
     private fun refreshStoreApps() {
         if (storeAppRefreshJob?.isActive == true) return
 
+        _state.update { it.copy(isRefreshing = true) }
         storeAppRefreshJob = viewModelScope.launch {
-            _state.update { currentState -> currentState.copy(isRefreshing = true) }
-
-            when (val storeAppRefreshResult = refreshStoreAppsUseCase()) {
-                is AppResult.Success -> {
-                    val failedAccountLabels = storeAppRefreshResult.value.failedAccountLabels
-
-                    if (failedAccountLabels.isNotEmpty()) {
-                        showNotice(createUiText(R.string.applications_refresh_partial_failure))
-                    }
-
-                    _state.update { currentState ->
-                        currentState.copy(isRefreshing = false, error = null)
-                    }
-                }
-                is AppResult.Failure -> _state.update { currentState ->
-                    currentState.copy(
-                        isRefreshing = false,
-                        error = storeAppRefreshResult.error,
-                    )
+            when (val refresh = refreshApps()) {
+                is AppResult.Success -> showRefreshSummary(refresh.value)
+                is AppResult.Failure -> _state.update {
+                    it.copy(isRefreshing = false, error = refresh.error, notice = refresh.error.toUserNotice())
                 }
             }
         }
     }
 
-    private fun toggleApplicationFavorite(storeAppPackageId: StoreAppPackageId) {
-        viewModelScope.launch {
-            if (storeAppRepository.toggleFavorite(storeAppPackageId) is AppResult.Failure) {
-                showNotice(createUiText(R.string.applications_favorite_update_failed))
-            }
-        }
-    }
-
-    private fun addManualStorePackage() {
-        val accountId = _state.value.manualAccountId ?: return
-        val packageName = _state.value.manualPackageName
-
-        viewModelScope.launch {
-            when (storeAppRepository.addStoreAppPackage(accountId, packageName)) {
-                is AppResult.Success -> _state.update { currentState ->
-                    currentState.copy(showManualPackageDialog = false, manualPackageName = "")
-                }
-                is AppResult.Failure -> showNotice(createUiText(R.string.applications_invalid_package))
-            }
-        }
+    private fun showRefreshSummary(summary: StoreAppRefreshSummary) {
+        val error = summary.firstAccountError
+        val notice = error?.toUserNotice() ?: summary.notificationError?.toUserNotice(
+            createUiText(R.string.applications_notification_failure),
+        )
+        _state.update { it.copy(isRefreshing = false, error = error, notice = notice) }
     }
 
     private fun sendEffect(effect: ApplicationsEffect) {
         viewModelScope.launch { _effects.send(effect) }
-    }
-
-    private fun showNotice(message: UiText) {
-        _state.update { currentState -> currentState.copy(notice = message) }
     }
 }

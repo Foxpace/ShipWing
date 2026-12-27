@@ -1,6 +1,7 @@
 package com.tomasrepcik.shipwing.storeapps.googleplay
 
 import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.accounts.AccountId
 
 interface StoreAppRemoteDataSource {
@@ -9,5 +10,6 @@ interface StoreAppRemoteDataSource {
         accountId: AccountId,
         packageName: String,
         versionCode: Long,
+        trackType: TrackType,
     ): AppResult<DownloadableApkSet>
 }

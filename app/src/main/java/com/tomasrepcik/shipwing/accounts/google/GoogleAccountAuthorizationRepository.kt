@@ -3,22 +3,16 @@ package com.tomasrepcik.shipwing.accounts.google
 import android.accounts.Account
 import com.google.android.gms.auth.api.identity.AuthorizationClient
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.Scope
-import com.tomasrepcik.shipwing.platform.AppError
-import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.platform.network.toNetworkError
-import com.tomasrepcik.shipwing.accounts.google.GoogleUserInfoService
-import com.tomasrepcik.shipwing.accounts.google.toEmailResult
-import com.tomasrepcik.shipwing.accounts.google.GOOGLE_AUTHORIZATION_SCOPE_URIS
-import com.tomasrepcik.shipwing.accounts.google.GoogleAuthorizationRepository
 import kotlinx.coroutines.tasks.await
 
 class GoogleAccountAuthorizationRepository(
-    private val remoteAuthorizationClient: AuthorizationClient,
+    private val remoteAuthorizationClient: () -> AuthorizationClient,
     private val remoteUserInfoService: GoogleUserInfoService,
 ) : GoogleAuthorizationRepository {
     override suspend fun loadEmailAddress(accessToken: String): AppResult<String> {
@@ -42,7 +36,7 @@ class GoogleAccountAuthorizationRepository(
         val remoteAuthorizationResult = runSuspendAsAppResult(
             { failure -> failure.toNetworkError("Google account authorization") },
         ) {
-            remoteAuthorizationClient.authorize(remoteAuthorizationRequest).await()
+            remoteAuthorizationClient().authorize(remoteAuthorizationRequest).await()
         }
 
         return when (remoteAuthorizationResult) {
@@ -51,26 +45,12 @@ class GoogleAccountAuthorizationRepository(
         }
     }
 
-    private fun AuthorizationResult.toAccessTokenResult(): AppResult<String> {
-        val authorizedAccessToken = accessToken
-
-        return when {
-            hasResolution() -> AppResult.Failure(
-                AppError(
-                    code = AppErrorCode.UNAUTHORIZED,
-                    diagnosticMessage = "Google authorization requires foreground user consent",
-                    context = mapOf("reauthorizationRequired" to "true"),
-                ),
-            )
-            authorizedAccessToken.isNullOrBlank() -> AppResult.Failure(
-                AppError(
-                    code = AppErrorCode.UNAUTHORIZED,
-                    diagnosticMessage = "Google authorization returned no access token",
-                ),
-            )
-            else -> AppResult.Success(authorizedAccessToken)
+    override suspend fun clearAccessToken(accessToken: String): AppResult<Unit> =
+        runSuspendAsAppResult({ failure -> failure.toNetworkError("Google access token invalidation") }) {
+            remoteAuthorizationClient().clearToken(
+                ClearTokenRequest.builder().setToken(accessToken).build(),
+            ).await()
         }
-    }
 
     override suspend fun revoke(email: String): AppResult<Unit> {
         val remoteRevocationRequest = RevokeAccessRequest.builder()
@@ -81,7 +61,7 @@ class GoogleAccountAuthorizationRepository(
         return runSuspendAsAppResult(
             { failure -> failure.toNetworkError("Google authorization revocation") },
         ) {
-            remoteAuthorizationClient.revokeAccess(remoteRevocationRequest).await()
+            remoteAuthorizationClient().revokeAccess(remoteRevocationRequest).await()
         }
     }
 

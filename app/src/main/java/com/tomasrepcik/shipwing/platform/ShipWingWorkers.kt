@@ -1,16 +1,19 @@
 package com.tomasrepcik.shipwing.platform
 
+import com.tomasrepcik.shipwing.platform.AppLogger as l
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.Constraints
-import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
+import androidx.work.await
 import com.tomasrepcik.shipwing.downloads.DownloadRepository
 import com.tomasrepcik.shipwing.history.HistoryRepository
+import com.tomasrepcik.shipwing.storeapps.refresh.RefreshStoreAppsUseCase
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -32,13 +35,15 @@ class LocalCleanupWorker(
     private val historyRepository: HistoryRepository,
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val expiredDownloadCleanupResult = downloadRepository.cleanupExpired()
-        val historyCleanupResult = historyRepository.cleanup()
+        l.d("Cleaning up expired downloads and installation history.")
+        val expiredDownloadCleanupResult = downloadRepository.cleanupExpired().recordFailure("cleanupDownloads")
+        val historyCleanupResult = historyRepository.cleanup().recordFailure("cleanupHistory")
 
         return if (
             expiredDownloadCleanupResult is AppResult.Success &&
             historyCleanupResult is AppResult.Success
         ) {
+            l.i("Local cleanup completed.")
             Result.success()
         } else {
             Result.retry()
@@ -47,7 +52,7 @@ class LocalCleanupWorker(
 }
 
 object WorkScheduler {
-    fun schedule(context: Context) {
+    suspend fun schedule(context: Context) {
         val connectedNetworkConstraint = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -63,17 +68,17 @@ object WorkScheduler {
             TimeUnit.HOURS,
         ).build()
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            REFRESH_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            metadataRefreshWorkRequest,
-        )
+        schedule(context, REFRESH_WORK, metadataRefreshWorkRequest, "scheduleMetadataRefresh")
+        schedule(context, CLEANUP_WORK, localCleanupWorkRequest, "scheduleCleanup")
+    }
 
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            CLEANUP_WORK,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            localCleanupWorkRequest,
-        )
+    private suspend fun schedule(context: Context, name: String, request: PeriodicWorkRequest, operation: String) {
+        val error = AppError(AppErrorCode.STORAGE, "Could not schedule periodic work")
+        runSuspendAsAppResult(error) {
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, request)
+                .await()
+        }.recordFailure(operation)
     }
 
     private const val REFRESH_HOURS = 6L

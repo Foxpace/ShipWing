@@ -4,9 +4,8 @@ import android.content.Context
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.platform.recordFailure
 import com.tomasrepcik.shipwing.platform.runAsAppResult
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
-import com.tomasrepcik.shipwing.platform.security.StoredApkFile
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -34,13 +33,7 @@ class StoredApkFileStore(
         val partialApkFile = localApkDirectory.partialApkFile(storedApkFileKey)
 
         return try {
-            writeApkFile(
-                storedApkFileKey,
-                finalApkFile,
-                partialApkFile,
-                remoteApkInput,
-                onProgress,
-            )
+            writeApkFile(storedApkFileKey, finalApkFile, partialApkFile, remoteApkInput, onProgress)
         } finally {
             partialApkFile.delete()
         }
@@ -63,7 +56,7 @@ class StoredApkFileStore(
             storedApkFileKey.metadata.encodeAssociatedData(),
         )
         if (decryptionStreamResult is AppResult.Failure) {
-            runCatching(encryptedApkInput::close)
+            runAsAppResult(::mapStorageError, encryptedApkInput::close).recordFailure("closeEncryptedApk")
             return discardFileWhenPayloadIsCorrupt(storedApkFileKey, decryptionStreamResult)
         }
 
@@ -71,13 +64,12 @@ class StoredApkFileStore(
             delegate = (decryptionStreamResult as AppResult.Success).value,
             removeCorruptedFile = { cause -> removeCorruptedFile(localApkFile, cause) },
         )
-        return when (
-            val plaintextReadResult = runAsAppResult(::mapStorageError) {
-                decryptedApkInput.use(readPlaintext)
-            }
-        ) {
-            is AppResult.Success -> plaintextReadResult.value
-            is AppResult.Failure -> plaintextReadResult
+        val plaintextReadAttempt = runAsAppResult(::mapStorageError) {
+            decryptedApkInput.use(readPlaintext)
+        }
+        return when (plaintextReadAttempt) {
+            is AppResult.Success -> plaintextReadAttempt.value
+            is AppResult.Failure -> plaintextReadAttempt
         }
     }
 
@@ -120,10 +112,10 @@ class StoredApkFileStore(
         val payloadIsCorrupt = failure.error.context[ENCRYPTED_PAYLOAD_CORRUPTION_CONTEXT] == true.toString()
         if (!payloadIsCorrupt) return failure
 
-        return when (val deletionResult = delete(storedApkFileKey)) {
-            is AppResult.Success -> failure
-            is AppResult.Failure -> deletionResult
-        }
+        val corruptedFileDeletion = delete(storedApkFileKey)
+        if (corruptedFileDeletion is AppResult.Failure) return corruptedFileDeletion
+
+        return failure
     }
 
     private fun removeCorruptedFile(localApkFile: File, cause: IOException) {
@@ -138,35 +130,58 @@ class StoredApkFileStore(
         partialApkFile: File,
         remoteApkInput: InputStream,
         onProgress: suspend (Long) -> Unit,
-    ): AppResult<StoredApkFile> = runAsAppResult(::mapStorageError) {
-        val plaintextDigest = MessageDigest.getInstance(DIGEST_ALGORITHM)
-        var plaintextBytesWritten = 0L
-
-        BufferedOutputStream(partialApkFile.outputStream()).use { partialFileOutput ->
-            dataEncryption.createEncryptingStream(
-                partialFileOutput,
-                EncryptionKey.APK_FILE,
-                storedApkFileKey.metadata.encodeAssociatedData(),
-            ).use { encryptedApkOutput ->
-                val readBuffer = ByteArray(BUFFER_BYTES)
-                var bytesRead = remoteApkInput.read(readBuffer)
-                while (bytesRead >= 0) {
-                    if (bytesRead > 0) {
-                        encryptedApkOutput.write(readBuffer, 0, bytesRead)
-                        plaintextDigest.update(readBuffer, 0, bytesRead)
-                        plaintextBytesWritten += bytesRead
-                        onProgress(plaintextBytesWritten)
-                    }
-                    bytesRead = remoteApkInput.read(readBuffer)
-                }
-            }
-        }
+    ): AppResult<StoredApkFile> {
+        val partialApkWrite = writeEncryptedPartialApk(
+            storedApkFileKey = storedApkFileKey,
+            partialApkFile = partialApkFile,
+            remoteApkInput = remoteApkInput,
+            onProgress = onProgress,
+        )
+        if (partialApkWrite is AppResult.Failure) return partialApkWrite
 
         if (!partialApkFile.renameTo(finalApkFile)) {
             return AppResult.Failure(createApkFileStorageError("Unable to finalize encrypted APK file"))
         }
 
-        StoredApkFile(storedApkFileKey, plaintextDigest.digest().toHex(), plaintextBytesWritten)
+        val writeSummary = (partialApkWrite as AppResult.Success).value
+        return AppResult.Success(
+            StoredApkFile(
+                key = storedApkFileKey,
+                sha256Digest = writeSummary.sha256,
+                plaintextBytes = writeSummary.sizeBytes,
+            ),
+        )
+    }
+
+    private suspend fun writeEncryptedPartialApk(
+        storedApkFileKey: StoredApkFileKey,
+        partialApkFile: File,
+        remoteApkInput: InputStream,
+        onProgress: suspend (Long) -> Unit,
+    ): AppResult<PlaintextWriteSummary> = runAsAppResult(::mapStorageError) {
+        val plaintextDigest = MessageDigest.getInstance(DIGEST_ALGORITHM)
+
+        BufferedOutputStream(partialApkFile.outputStream()).use { partialFileOutput ->
+            val encryptingStreamResult = dataEncryption.createEncryptingStream(
+                partialFileOutput,
+                EncryptionKey.APK_FILE,
+                storedApkFileKey.metadata.encodeAssociatedData(),
+            )
+            if (encryptingStreamResult is AppResult.Failure) return encryptingStreamResult
+
+            (encryptingStreamResult as AppResult.Success).value.use { encryptedApkOutput ->
+                val plaintextBytesWritten = copyAndMeasurePlaintext(
+                    plaintextInput = remoteApkInput,
+                    encryptedOutput = encryptedApkOutput,
+                    plaintextDigest = plaintextDigest,
+                    onProgress = onProgress,
+                )
+                PlaintextWriteSummary(
+                    sha256 = plaintextDigest.digest().toHex(),
+                    sizeBytes = plaintextBytesWritten,
+                )
+            }
+        }
     }
 
     private fun mapStorageError(throwable: Throwable) = AppError(
@@ -180,6 +195,34 @@ class StoredApkFileStore(
         diagnosticMessage = message,
     )
 
+}
+
+private data class PlaintextWriteSummary(
+    val sha256: String,
+    val sizeBytes: Long,
+)
+
+private suspend fun copyAndMeasurePlaintext(
+    plaintextInput: InputStream,
+    encryptedOutput: java.io.OutputStream,
+    plaintextDigest: MessageDigest,
+    onProgress: suspend (Long) -> Unit,
+): Long {
+    val readBuffer = ByteArray(BUFFER_BYTES)
+    var plaintextBytesWritten = 0L
+    var bytesRead = plaintextInput.read(readBuffer)
+
+    while (bytesRead >= 0) {
+        if (bytesRead > 0) {
+            encryptedOutput.write(readBuffer, 0, bytesRead)
+            plaintextDigest.update(readBuffer, 0, bytesRead)
+            plaintextBytesWritten += bytesRead
+            onProgress(plaintextBytesWritten)
+        }
+        bytesRead = plaintextInput.read(readBuffer)
+    }
+
+    return plaintextBytesWritten
 }
 
 private class CorruptionRemovingInputStream(

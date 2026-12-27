@@ -1,19 +1,16 @@
 package com.tomasrepcik.shipwing.history.storage
 
+import com.tomasrepcik.shipwing.testing.TestClock
+import com.tomasrepcik.shipwing.storeapps.InstallationAction
+import com.tomasrepcik.shipwing.history.InstallationAttempt
+import com.tomasrepcik.shipwing.history.InstallationResult
+import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.DispatchersProvider
-import com.tomasrepcik.shipwing.history.InstallationAction
-import com.tomasrepcik.shipwing.history.InstallationResult
-import com.tomasrepcik.shipwing.history.storage.InstallationAttemptDao
-import com.tomasrepcik.shipwing.history.storage.InstallationAttemptEntity
-import com.tomasrepcik.shipwing.history.storage.RoomHistoryRepository
-import com.tomasrepcik.shipwing.history.InstallationAttempt
+import com.tomasrepcik.shipwing.testing.TestDispatchers
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -49,7 +46,7 @@ class RoomHistoryRepositoryTest {
     fun `Given Room write fails when an installation is recorded then an AppResult failure is returned`() = runTest {
         // GIVEN
         val databaseFailure = IllegalStateException("database unavailable")
-        val localInstallationAttempts = FakeInstallationAttemptDao().apply { insertFailure = databaseFailure }
+        val localInstallationAttempts = FakeInstallationAttemptDao(insertFailure = databaseFailure)
         val repository = RoomHistoryRepository(
             localInstallationAttempts,
             TestDispatchers(StandardTestDispatcher(testScheduler)),
@@ -65,6 +62,37 @@ class RoomHistoryRepositoryTest {
         assertSame(databaseFailure, failure.error.cause)
     }
 
+    @Test
+    fun `Given an installation error when saving history then only safe context reaches storage`() = runTest {
+        // GIVEN
+        val dao = FakeInstallationAttemptDao()
+        val repository = RoomHistoryRepository(dao, TestDispatchers(StandardTestDispatcher(testScheduler)), clock())
+        val context = mapOf("httpStatus" to "403", "body" to "private response", "operation" to "user@example.com")
+        val error = AppError(AppErrorCode.FORBIDDEN, "private message", context = context)
+        val failed = installationAttempt().copy(result = InstallationResult.FAILED, error = error)
+
+        // WHEN
+        val result = repository.record(failed)
+
+        // THEN
+        assertEquals(AppResult.Success(Unit), result)
+        assertEquals("httpStatus=403", dao.saved?.errorDiagnosticMessage)
+    }
+
+    @Test
+    fun `Given a removed account when Android reports completion then no history is recreated`() = runTest {
+        // GIVEN
+        val dao = FakeInstallationAttemptDao(accountPresent = false)
+        val repository = RoomHistoryRepository(dao, TestDispatchers(StandardTestDispatcher(testScheduler)), clock())
+
+        // WHEN
+        val result = repository.record(installationAttempt())
+
+        // THEN
+        assertEquals(AppResult.Success(Unit), result)
+        assertEquals(null, dao.saved)
+    }
+
     private fun installationAttempt() = InstallationAttempt(
         storeAppPackageId = TestFixtures.storeAppPackageId,
         storeAppName = "Example",
@@ -76,28 +104,27 @@ class RoomHistoryRepositoryTest {
         result = InstallationResult.COMPLETED,
     )
 
-    private fun clock(): Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
+    private fun clock(): Clock = TestClock(Instant.EPOCH)
 
     private class FakeInstallationAttemptDao(
         private val observedHistory: Flow<List<InstallationAttemptEntity>> = flowOf(emptyList()),
+        private val insertFailure: RuntimeException? = null,
+        private val accountPresent: Boolean = true,
     ) : InstallationAttemptDao {
-        var insertFailure: RuntimeException? = null
+        var saved: InstallationAttemptEntity? = null
+            private set
 
         override fun observeRecent(): Flow<List<InstallationAttemptEntity>> = observedHistory
 
+        override suspend fun accountExists(accountId: String) = accountPresent
+
         override suspend fun insert(entry: InstallationAttemptEntity) {
             insertFailure?.let { failure -> throw failure }
+            saved = entry
         }
 
         override suspend fun deleteOlderThan(cutoffEpochMillis: Long) = Unit
         override suspend fun trimToLimit() = Unit
         override suspend fun deleteForAccount(accountId: String) = Unit
-        override suspend fun deleteAll() = Unit
-    }
-
-    private class TestDispatchers(
-        override val io: CoroutineDispatcher,
-    ) : DispatchersProvider {
-        override val default: CoroutineDispatcher = io
     }
 }

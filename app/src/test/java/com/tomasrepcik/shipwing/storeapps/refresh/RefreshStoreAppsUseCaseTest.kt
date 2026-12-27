@@ -1,19 +1,19 @@
 package com.tomasrepcik.shipwing.storeapps.refresh
 
-import com.tomasrepcik.shipwing.platform.AppError
-import com.tomasrepcik.shipwing.platform.AppErrorCode
-import com.tomasrepcik.shipwing.platform.AppDiagnostics
-import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.accounts.AccountType
+import com.tomasrepcik.shipwing.platform.AppDiagnostics
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
+import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.settings.ShipWingSettings
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
 import com.tomasrepcik.shipwing.testing.DataFixtures
 import com.tomasrepcik.shipwing.testing.FakeAccountRepository
-import com.tomasrepcik.shipwing.testing.FakeStoreAppRepository
 import com.tomasrepcik.shipwing.testing.FakeNetworkPolicy
-import com.tomasrepcik.shipwing.testing.StoreAppBuildNotificationsFixture
 import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
+import com.tomasrepcik.shipwing.testing.FakeStoreAppRepository
+import com.tomasrepcik.shipwing.testing.StoreAppBuildNotificationsFixture
 import com.tomasrepcik.shipwing.testing.TestFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -35,7 +35,10 @@ class RefreshStoreAppsUseCaseTest {
         AppDiagnostics.clearRecentIssues()
         accounts = FakeAccountRepository(AppResult.Success(listOf(CONNECTED)))
         storeApps = FakeStoreAppRepository()
-        notifications = StoreAppBuildNotificationsFixture()
+        val id = storeAppBuildId(CONNECTED.id).storeAppPackageId
+        storeApps.applications.value = AppResult.Success(listOf(TestFixtures.storeAppPackage(id)))
+        storeApps.builds.value = AppResult.Success(listOf(TestFixtures.build(id)))
+        notifications = StoreAppBuildNotificationsFixture(storeApps)
         settings = FakeSettingsRepository()
         network = FakeNetworkPolicy()
         sut = RefreshStoreAppsUseCase(accounts, storeApps, notifications.useCase, settings, network)
@@ -44,6 +47,24 @@ class RefreshStoreAppsUseCaseTest {
     @After
     fun tearDown() {
         AppDiagnostics.clearRecentIssues()
+    }
+
+    @Test
+    fun `Given two failed deliveries when refreshing then each failure is recorded once`() = runTest {
+        // GIVEN
+        val first = TestFixtures.build(storeAppBuildId(CONNECTED.id).storeAppPackageId)
+        val second = first.copy(versionCode = first.versionCode + 1)
+        storeApps.builds.value = AppResult.Success(listOf(first, second))
+        storeApps.pendingNotifications.addAll(listOf(first.id, second.id))
+        notifications.publishResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "Publisher unavailable"))
+
+        // WHEN
+        sut()
+
+        // THEN
+        assertEquals(listOf(first.id, second.id), notifications.published)
+        val failures = AppDiagnostics.recentIssues().filter { it.operation == "publishStoreAppBuildNotification" }
+        assertEquals(2, failures.size)
     }
 
     @Test
@@ -66,6 +87,7 @@ class RefreshStoreAppsUseCaseTest {
                 listOf(CONNECTED.label),
                 (storeAppRefreshResult as AppResult.Success).value.failedAccountLabels,
             )
+            assertEquals(notificationError, storeAppRefreshResult.value.notificationError)
             val recordedIssue = AppDiagnostics.recentIssues().single { issue ->
                 issue.operation == "publishStoreAppBuildNotification"
             }
@@ -91,7 +113,7 @@ class RefreshStoreAppsUseCaseTest {
     }
 
     @Test
-    fun `Given an account refresh fails when refreshing then its label is reported in the summary`() = runTest {
+    fun `Given account failure when refreshing then its label and error are reported`() = runTest {
         // GIVEN
         storeApps.refreshResults[CONNECTED.id] = AppResult.Failure(AppError(AppErrorCode.NETWORK, "offline"))
 
@@ -104,6 +126,7 @@ class RefreshStoreAppsUseCaseTest {
             listOf(CONNECTED.label),
             (storeAppRefreshResult as AppResult.Success).value.failedAccountLabels,
         )
+        assertEquals(AppErrorCode.NETWORK, storeAppRefreshResult.value.firstAccountError?.code)
     }
 
     @Test

@@ -38,24 +38,3 @@ internal fun createApkVerificationError(
         APK_VERIFICATION_REASON_CONTEXT to reason,
     ),
 )
-
-internal fun apkVerificationExplanation(reason: String?): String? = apkVerificationExplanations[reason]
-
-private val apkVerificationExplanations = mapOf(
-    APK_REASON_EMPTY_SET to "The downloaded APK set is empty.",
-    APK_REASON_FILE_AUTHENTICATION to "The encrypted APK could not be authenticated.",
-    APK_REASON_SIGNATURE to "An APK has an invalid Android signature.",
-    APK_REASON_PACKAGE_NAME to "The downloaded APK package name does not match the selected app.",
-    APK_REASON_VERSION_CODE to "The downloaded APK version does not match the selected build.",
-    APK_REASON_ANDROID_VERSION to "This build requires a newer Android version.",
-    APK_REASON_BASE_APK to "The APK set does not contain exactly one base APK.",
-    APK_REASON_DUPLICATE_SPLIT to "The APK set contains duplicate splits.",
-    APK_REASON_DYNAMIC_FEATURE to "This build requires unsupported dynamic feature delivery.",
-    APK_REASON_MISSING_SPLIT to "The APK set is missing a required split.",
-    APK_REASON_DEVICE_ABI to "The APK set does not support this device's ABI.",
-    APK_REASON_SPLIT_SIGNERS to "The APK splits are not signed consistently.",
-    APK_REASON_GOOGLE_CERTIFICATE to "The APK signing certificate does not match Google Play metadata.",
-    APK_REASON_INSTALLED_CERTIFICATE to
-        "The APK signing certificate is incompatible with the installed app.",
-    APK_REASON_SIZE_LIMIT to "The APK exceeds ShipWing's secure verification size limit.",
-)

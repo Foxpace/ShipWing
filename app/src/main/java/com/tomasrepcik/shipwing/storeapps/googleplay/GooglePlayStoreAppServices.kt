@@ -30,5 +30,6 @@ interface AndroidPublisherService {
         @Path("packageName") packageName: String,
         @Path("versionCode") versionCode: Long,
         @Header("Authorization") authorization: String,
-    ): GooglePlayApksResponse
+        @Query("fields") fields: String? = null,
+    ): retrofit2.Response<GooglePlayApksResponse>
 }

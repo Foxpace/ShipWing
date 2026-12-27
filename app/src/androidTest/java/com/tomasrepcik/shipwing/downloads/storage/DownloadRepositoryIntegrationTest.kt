@@ -1,44 +1,44 @@
 package com.tomasrepcik.shipwing.downloads.storage
 
+import com.tomasrepcik.shipwing.platform.DefaultDispatchersProvider
+import com.tomasrepcik.shipwing.testing.TestClock
 import android.content.ContextWrapper
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.tomasrepcik.shipwing.platform.AppErrorCode
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.DispatchersProvider
-import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
 import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.downloads.ApkSetDownload
 import com.tomasrepcik.shipwing.downloads.ApkSetDownloadState
+import com.tomasrepcik.shipwing.downloads.DownloadRepository
+import com.tomasrepcik.shipwing.downloads.DownloadStart
+import com.tomasrepcik.shipwing.downloads.canInstall
+import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
+import com.tomasrepcik.shipwing.downloads.transfer.SaveDownloadedApkSet
+import com.tomasrepcik.shipwing.downloads.transfer.DownloadedApkFiles
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
+import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
+import com.tomasrepcik.shipwing.platform.network.NetworkPolicy
+import com.tomasrepcik.shipwing.platform.security.DataEncryption
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
 import com.tomasrepcik.shipwing.storeapps.BuildState
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
 import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
 import com.tomasrepcik.shipwing.storeapps.TrackType
-import com.tomasrepcik.shipwing.platform.network.NetworkPolicy
-import com.tomasrepcik.shipwing.platform.security.DataEncryption
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileStore
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileId
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
-import com.tomasrepcik.shipwing.platform.security.StoredApkFileMetadata
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntityFactory
-import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
-import com.tomasrepcik.shipwing.downloads.transfer.DownloadedApkFiles
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetCleanup
-import com.tomasrepcik.shipwing.downloads.storage.RoomDownloadRepository
-import com.tomasrepcik.shipwing.downloads.DownloadRepository
-import com.tomasrepcik.shipwing.testing.TestEncryptionKeyProvider
+import com.tomasrepcik.shipwing.testing.InMemoryEncryptionKeyProvider
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -54,50 +54,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-@Suppress("InjectDispatcher", "TooManyFunctions")
-class DownloadRepositoryIntegrationTest {
-    private lateinit var database: ShipWingDatabase
-    private lateinit var testDirectory: File
-    private lateinit var localApkFiles: StoredApkFileStore
-    private lateinit var downloadHarness: DownloadHarness
-    private lateinit var applicationScope: CoroutineScope
-    private lateinit var networkPolicy: FakeNetworkPolicy
-    private lateinit var sut: DownloadRepository
-
-    @Before
-    fun prepare() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        testDirectory = File(context.cacheDir, "download-test-${UUID.randomUUID()}").apply { mkdirs() }
-        val testContext = object : ContextWrapper(context) {
-            override fun getFilesDir(): File = testDirectory
-        }
-        database = Room.inMemoryDatabaseBuilder(context, ShipWingDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        localApkFiles = StoredApkFileStore(testContext, DataEncryption(TestEncryptionKeyProvider()))
-        downloadHarness = DownloadHarness(localApkFiles)
-        applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        networkPolicy = FakeNetworkPolicy()
-        sut = createRepository()
-    }
-
-    @After
-    fun cleanUp() {
-        applicationScope.cancel()
-        database.close()
-        testDirectory.deleteRecursively()
-    }
-
+internal class DownloadQueueIntegrationTest : DownloadRepositoryFixture() {
     @Test
     fun givenThreeRunningDownloadsWhenAFourthStartsThenItWaitsForASlot() = runBlocking {
         // GIVEN
-        val downloadIds = (1L..4L).map { versionCode -> start(build(versionCode)) }
+        val firstDownloadIds = (1L..3L).map { versionCode -> start(build(versionCode)) }
         val firstStartedVersions = receiveStartedVersions(3)
+        val downloadIds = firstDownloadIds + start(build(4))
 
         // WHEN
         assertTrue(downloadHarness.started.tryReceive().isFailure)
         downloadHarness.release(firstStartedVersions.first())
-        val fourthStartedVersion = withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        val fourthStartedVersion = withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
 
         // THEN
         assertEquals(4L, fourthStartedVersion)
@@ -107,10 +75,29 @@ class DownloadRepositoryIntegrationTest {
     }
 
     @Test
+    fun givenAQueuedDownloadWhenWifiDropsThenTheTransferWaitsForCellularApproval() = runBlocking {
+        // GIVEN
+        (1L..3L).forEach { start(build(it)) }
+        val running = receiveStartedVersions(3)
+        val fourth = sut.downloadBuild(build(4), cellularApproved = false) as AppResult.Success
+        val id = (fourth.value as DownloadStart.Started).downloadId
+
+        // WHEN
+        networkPolicy.cellular = true
+        downloadHarness.release(running.first())
+
+        // THEN
+        awaitDownloads { rows -> rows.any { it.id == id && it.state == ApkSetDownloadState.NEEDS_CELLULAR_APPROVAL } }
+        assertTrue(downloadHarness.started.tryReceive().isFailure)
+        assertEquals(AppResult.Success(Unit), sut.eraseAll())
+    }
+
+    @Test
     fun givenAQueuedDownloadWhenCancelledThenItNeverStarts() = runBlocking {
         // GIVEN
-        val downloadIds = (1L..4L).associateWith { versionCode -> start(build(versionCode)) }
+        val firstDownloadIds = (1L..3L).associateWith { versionCode -> start(build(versionCode)) }
         val firstStartedVersions = receiveStartedVersions(3)
+        val downloadIds = firstDownloadIds + (4L to start(build(4)))
 
         // WHEN
         sut.cancel(downloadIds.getValue(4))
@@ -130,7 +117,7 @@ class DownloadRepositoryIntegrationTest {
     fun givenAnActiveDownloadWhenCancelledThenTransientStateAndItsFileAreRemoved() = runBlocking {
         // GIVEN
         val downloadId = start(build(1))
-        withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
         val localApkFileKey = downloadHarness.fileKey(1)
 
         // WHEN
@@ -148,12 +135,12 @@ class DownloadRepositoryIntegrationTest {
     fun givenAnActiveBuildWhenTheSameBuildStartsThenThePreviousOperationIsCancelled() = runBlocking {
         // GIVEN
         val firstDownloadId = start(build(1))
-        withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
         val firstLocalApkFileKey = downloadHarness.fileKey(1)
 
         // WHEN
         val secondDownloadId = start(build(1))
-        withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
 
         // THEN
         val downloads = awaitDownloads { currentDownloads ->
@@ -175,12 +162,33 @@ class DownloadRepositoryIntegrationTest {
         val downloadResult = sut.downloadBuild(build(1), cellularApproved = false)
 
         // THEN
-        val failure = downloadResult as AppResult.Failure
-        assertEquals(AppErrorCode.CONFLICT, failure.error.code)
-        assertEquals("true", failure.error.context["cellularApprovalRequired"])
+        assertEquals(AppResult.Success(DownloadStart.NeedsCellularApproval(build(1).downloadSizeBytes)), downloadResult)
         assertTrue(downloadHarness.started.tryReceive().isFailure)
     }
 
+    @Test
+    fun givenUnexpectedDownloadFailureWhenAnotherBuildStartsThenTheQueueStillWorks() = runBlocking {
+        // GIVEN
+        downloadHarness.failingVersion = 1L
+        val failedId = start(build(1))
+
+        // WHEN
+        awaitDownloads { downloads -> downloads.any { it.id == failedId && it.state == ApkSetDownloadState.FAILED } }
+        val nextId = start(build(2))
+        receiveStartedVersions(1)
+        downloadHarness.release(2)
+        val downloads = awaitDownloads { current ->
+            current.any { it.id == nextId && it.state == ApkSetDownloadState.DOWNLOADED }
+        }
+
+        // THEN
+        assertEquals(ApkSetDownloadState.FAILED, downloads.single { it.id == failedId }.state)
+        assertEquals(ApkSetDownloadState.DOWNLOADED, downloads.single { it.id == nextId }.state)
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+internal class DownloadRepositoryIntegrationTest : DownloadRepositoryFixture() {
     @Test
     fun givenRoomHasNotCommittedWhenAFileFinishesThenTransientStateRemainsUntilTheCommit() = runBlocking {
         // GIVEN
@@ -192,11 +200,11 @@ class DownloadRepositoryIntegrationTest {
             database.downloadedApkSetDao().upsert(downloadedApkSetToWrite)
         }
         val downloadId = start(build(1))
-        withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
 
         // WHEN
         downloadHarness.release(1)
-        withTimeout(TIMEOUT_MILLIS) { persistenceEntered.await() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { persistenceEntered.await() }
         val beforeCommit = awaitDownloads { downloads ->
             downloads.any { download -> download.id == downloadId }
         }
@@ -215,7 +223,7 @@ class DownloadRepositoryIntegrationTest {
         // GIVEN
         sut = createRepository { throw IllegalStateException("write failed") }
         val downloadId = start(build(1))
-        withTimeout(TIMEOUT_MILLIS) { downloadHarness.started.receive() }
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { downloadHarness.started.receive() }
         val localApkFileKey = downloadHarness.fileKey(1)
 
         // WHEN
@@ -270,16 +278,70 @@ class DownloadRepositoryIntegrationTest {
         assertTrue(remainingApkFiles.isEmpty())
     }
 
-    private fun createRepository(
+    @Test
+    fun givenRejectedApksWhenDownloadsAreReloadedThenTheFilesAreRemovableButNeverReused() = runBlocking {
+        // GIVEN
+        val selected = build(42)
+        val id = start(selected)
+        receiveStartedVersions(1)
+        downloadHarness.release(42)
+        awaitDownloads { rows -> rows.any { it.state == ApkSetDownloadState.DOWNLOADED } }
+
+        // WHEN
+        val failure = AppError(AppErrorCode.VALIDATION, "Invalid APK")
+        assertEquals(AppResult.Success(Unit), sut.markNotInstallable(id, failure))
+        val restored = createRepository()
+        val saved = (restored.observeDownloads().first() as AppResult.Success).value.single()
+
+        // THEN
+        assertFalse(saved.canInstall(selected))
+        assertEquals(AppResult.Success(null), restored.downloadedApkSet(id))
+        assertEquals(AppResult.Success(Unit), restored.delete(saved.id))
+        assertTrue(database.downloadedApkSetDao().forAccount("account").isEmpty())
+    }
+}
+
+internal open class DownloadRepositoryFixture {
+    protected lateinit var database: ShipWingDatabase
+    protected lateinit var testDirectory: File
+    protected lateinit var localApkFiles: StoredApkFileStore
+    protected lateinit var downloadHarness: DownloadHarness
+    private lateinit var applicationScope: CoroutineScope
+    protected lateinit var networkPolicy: FakeNetworkPolicy
+    protected lateinit var sut: DownloadRepository
+
+    @Before
+    fun prepare() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        testDirectory = File(context.cacheDir, "download-test-${UUID.randomUUID()}").apply { mkdirs() }
+        val testContext = object : ContextWrapper(context) {
+            override fun getFilesDir(): File = testDirectory
+        }
+        database = Room.inMemoryDatabaseBuilder(context, ShipWingDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        localApkFiles = StoredApkFileStore(testContext, DataEncryption(InMemoryEncryptionKeyProvider()))
+        downloadHarness = DownloadHarness(localApkFiles)
+        applicationScope = CoroutineScope(SupervisorJob() + TEST_DISPATCHERS.default)
+        networkPolicy = FakeNetworkPolicy()
+        sut = createRepository()
+    }
+
+    @After
+    fun cleanUp() {
+        applicationScope.cancel()
+        database.close()
+        testDirectory.deleteRecursively()
+    }
+
+    protected fun createRepository(
         persistDownloadedApkSet: suspend (DownloadedApkSetEntity) -> Unit =
             database.downloadedApkSetDao()::upsert,
     ): DownloadRepository {
         val cleanup = DownloadedApkSetCleanup(database.downloadedApkSetDao(), localApkFiles, CLOCK)
         val activeDownloads = ActiveDownloadOperation(
             downloadApkSet = downloadHarness::download,
-            downloadedApkSetCleanup = cleanup,
-            downloadedApkSetEntityFactory = DownloadedApkSetEntityFactory(CLOCK),
-            persistDownloadedApkSet = persistDownloadedApkSet,
+            saveDownload = SaveDownloadedApkSet(cleanup, DownloadedApkSetEntityFactory(CLOCK), persistDownloadedApkSet),
             networkPolicy = networkPolicy,
             applicationScope = applicationScope,
             dispatchers = TEST_DISPATCHERS,
@@ -294,23 +356,24 @@ class DownloadRepositoryIntegrationTest {
         )
     }
 
-    private suspend fun start(storeAppBuild: StoreAppBuild): String =
-        (sut.downloadBuild(storeAppBuild, cellularApproved = true) as AppResult.Success).value
+    protected suspend fun start(storeAppBuild: StoreAppBuild): String =
+        ((sut.downloadBuild(storeAppBuild, cellularApproved = true) as AppResult.Success).value
+            as DownloadStart.Started).downloadId
 
-    private suspend fun receiveStartedVersions(count: Int): Set<Long> = withTimeout(TIMEOUT_MILLIS) {
+    protected suspend fun receiveStartedVersions(count: Int): Set<Long> = withTimeout(TIMEOUT_MILLIS.milliseconds) {
         buildSet { repeat(count) { add(downloadHarness.started.receive()) } }
     }
 
-    private suspend fun awaitDownloads(
+    protected suspend fun awaitDownloads(
         condition: (List<ApkSetDownload>) -> Boolean,
-    ): List<ApkSetDownload> = withTimeout(TIMEOUT_MILLIS) {
+    ): List<ApkSetDownload> = withTimeout(TIMEOUT_MILLIS.milliseconds) {
         val result = sut.observeDownloads().first { downloadResult ->
             downloadResult is AppResult.Success && condition(downloadResult.value)
         }
         (result as AppResult.Success).value
     }
 
-    private fun build(versionCode: Long, accountId: AccountId = AccountId("account")) = StoreAppBuild(
+    protected fun build(versionCode: Long, accountId: AccountId = AccountId("account")) = StoreAppBuild(
         storeAppPackageId = StoreAppPackageId(accountId, "com.example.$versionCode"),
         accountLabel = accountId.value,
         storeAppName = "Example $versionCode",
@@ -321,25 +384,20 @@ class DownloadRepositoryIntegrationTest {
         lifecycleStatus = "completed",
         buildState = BuildState.AVAILABLE,
         compatibilityExplanation = null,
-        releaseNotes = "",
         downloadSizeBytes = 3,
         apkDownloadUrls = listOf("https://example.com/$versionCode.apk"),
         discoveredAt = CLOCK.instant(),
     )
-
-    private companion object {
-        const val TIMEOUT_MILLIS = 5_000L
-        val CLOCK: Clock = Clock.fixed(Instant.parse("2026-08-12T10:00:00Z"), ZoneOffset.UTC)
-        val TEST_DISPATCHERS = object : DispatchersProvider {
-            override val io = Dispatchers.Default
-            override val default = Dispatchers.Default
-        }
-    }
 }
 
-private class DownloadHarness(
+private const val TIMEOUT_MILLIS = 5_000L
+private val CLOCK: Clock = TestClock(Instant.parse("2026-08-12T10:00:00Z"))
+private val TEST_DISPATCHERS = DefaultDispatchersProvider()
+
+internal class DownloadHarness(
     private val localApkFiles: StoredApkFileStore,
 ) {
+    var failingVersion: Long? = null
     val started = Channel<Long>(Channel.UNLIMITED)
     private val releases = ConcurrentHashMap<Long, CompletableDeferred<Unit>>()
     private val fileKeys = ConcurrentHashMap<Long, StoredApkFileKey>()
@@ -349,6 +407,7 @@ private class DownloadHarness(
         onDownloadedBytesChanged: (Long) -> Unit,
     ): AppResult<DownloadedApkFiles> {
         val versionCode = storeAppBuild.versionCode
+        if (versionCode == failingVersion) throw KotlinNullPointerException()
         val localApkFileKey = StoredApkFileKey(
             StoredApkFileId.create(),
             StoredApkFileMetadata(
@@ -371,12 +430,18 @@ private class DownloadHarness(
 
         var completed = false
         return try {
-            release.await()
-            completed = true
-            AppResult.Success(DownloadedApkFiles(listOf(localApkFileKey), plaintextBytes = 3))
+            awaitDownloadRelease(release, localApkFileKey).also { completed = true }
         } finally {
             if (!completed) localApkFiles.delete(localApkFileKey)
         }
+    }
+
+    private suspend fun awaitDownloadRelease(
+        release: CompletableDeferred<Unit>,
+        localApkFileKey: StoredApkFileKey,
+    ): AppResult<DownloadedApkFiles> {
+        release.await()
+        return AppResult.Success(DownloadedApkFiles(listOf(localApkFileKey), plaintextBytes = 3))
     }
 
     fun release(versionCode: Long) {
@@ -386,7 +451,7 @@ private class DownloadHarness(
     fun fileKey(versionCode: Long): StoredApkFileKey = fileKeys.getValue(versionCode)
 }
 
-private class FakeNetworkPolicy : NetworkPolicy {
+internal class FakeNetworkPolicy : NetworkPolicy {
     var cellular = false
     override fun isCellular(): Boolean = cellular
 }

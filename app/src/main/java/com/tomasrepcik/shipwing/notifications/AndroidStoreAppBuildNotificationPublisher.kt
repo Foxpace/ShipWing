@@ -12,12 +12,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.tomasrepcik.shipwing.R
+import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.app.navigation.BuildNavigationTarget
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotification
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher
 
 class AndroidStoreAppBuildNotificationPublisher(context: Context) : StoreAppBuildNotificationPublisher {
     private val applicationContext = context.applicationContext
@@ -62,6 +60,7 @@ class AndroidStoreAppBuildNotificationPublisher(context: Context) : StoreAppBuil
                 ),
             )
             .setContentIntent(notificationContentIntent)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()

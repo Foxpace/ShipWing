@@ -4,7 +4,6 @@ import com.tomasrepcik.shipwing.R
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.test.runTest
-import kotlin.test.assertFailsWith
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -71,16 +70,18 @@ class AppResultTest {
     }
 
     @Test
-    fun `Given a suspending operation is cancelled when guarded then cancellation is rethrown`() = runTest {
+    fun `Given a suspending operation is cancelled when guarded then cancellation is rethrown`() {
         // GIVEN
         val cancellation = CancellationException("stop")
 
         // WHEN
-        val thrown = assertFailsWith<CancellationException> {
-            runSuspendAsAppResult(
-                error = { cause -> AppError(AppErrorCode.UNKNOWN, "unexpected", cause) },
-                block = { throw cancellation },
-            )
+        val thrown = assertThrows(CancellationException::class.java) {
+            runTest {
+                runSuspendAsAppResult(
+                    error = { cause -> AppError(AppErrorCode.UNKNOWN, "unexpected", cause) },
+                    block = { throw cancellation },
+                )
+            }
         }
 
         // THEN

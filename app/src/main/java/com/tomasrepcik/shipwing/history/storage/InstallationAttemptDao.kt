@@ -11,6 +11,9 @@ interface InstallationAttemptDao {
     @Query("SELECT * FROM installation_history ORDER BY timestampEpochMillis DESC LIMIT 100")
     fun observeRecent(): Flow<List<InstallationAttemptEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM accounts WHERE id = :accountId)")
+    suspend fun accountExists(accountId: String): Boolean
+
     @Insert
     suspend fun insert(entry: InstallationAttemptEntity)
 
@@ -29,17 +32,16 @@ interface InstallationAttemptDao {
     @Query("DELETE FROM installation_history WHERE accountId = :accountId")
     suspend fun deleteForAccount(accountId: String)
 
-    @Query("DELETE FROM installation_history")
-    suspend fun deleteAll()
-
     @Transaction
     suspend fun recordAndPrune(
         installationAttemptToWrite: InstallationAttemptEntity,
         historyCutoffEpochMillis: Long,
     ) {
-        insert(installationAttemptToWrite)
-        trimToLimit()
-        deleteOlderThan(historyCutoffEpochMillis)
+        // A late Android result cannot recreate history after account removal.
+        if (accountExists(installationAttemptToWrite.accountId)) {
+            insert(installationAttemptToWrite)
+            prune(historyCutoffEpochMillis)
+        }
     }
 
     @Transaction

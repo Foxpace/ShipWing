@@ -12,6 +12,32 @@ class GooglePlayStoreAppDtosTest {
     private val device = DataFixtures.deviceProfile()
 
     @Test
+    fun `Given an x86_64 device when Google uses X86_64 then the ABI matches`() {
+        // GIVEN
+        val targeting = ApkTargetingDto(abiTargeting = AbiTargetingDto(listOf(AbiDto("X86_64"))))
+        val x86Device = device.copy(supportedAbis = listOf("x86_64"))
+
+        // WHEN
+        val compatible = targeting.isCompatible(x86Device)
+
+        // THEN
+        assertTrue(compatible)
+    }
+
+    @Test
+    fun `Given an x86 only device when an APK requires x86_64 then the ABI is rejected`() {
+        // GIVEN
+        val targeting = ApkTargetingDto(abiTargeting = AbiTargetingDto(listOf(AbiDto("X86_64"))))
+        val x86Device = device.copy(supportedAbis = listOf("x86"))
+
+        // WHEN
+        val compatible = targeting.isCompatible(x86Device)
+
+        // THEN
+        assertFalse(compatible)
+    }
+
+    @Test
     fun `Given Google generated APK JSON when decoded then it becomes a Google Play APK set`() {
         // GIVEN
         val responseJson = """
@@ -31,10 +57,11 @@ class GooglePlayStoreAppDtosTest {
         val googlePlayApks = Gson().fromJson(responseJson, GooglePlayApksResponse::class.java)
 
         // THEN
-        assertEquals("certificate", googlePlayApks.apkSetsBySigningKey.single().certificateSha256Hash)
-        val downloadedApkId = googlePlayApks.apkSetsBySigningKey
+        val signingKey = googlePlayApks.apkSetsBySigningKey.orEmpty().single()
+        assertEquals("certificate", signingKey.certificateSha256Hash)
+        val downloadedApkId = googlePlayApks.apkSetsBySigningKey.orEmpty()
             .single()
-            .splitApks
+            .splitApks.orEmpty()
             .single()
             .downloadId
         assertEquals("base", downloadedApkId)
@@ -64,7 +91,7 @@ class GooglePlayStoreAppDtosTest {
         // THEN
         assertEquals(1, remoteReleases.size)
         assertEquals(42L, remoteReleases.single().versionCode)
-        assertEquals("Version 42", remoteReleases.single().releaseName)
+        assertEquals("", remoteReleases.single().releaseName)
         assertEquals(TrackType.INTERNAL, remoteReleases.single().trackType)
     }
 

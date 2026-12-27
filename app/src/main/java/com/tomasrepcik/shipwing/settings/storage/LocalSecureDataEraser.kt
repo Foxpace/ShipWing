@@ -1,55 +1,95 @@
 package com.tomasrepcik.shipwing.settings.storage
 
 import android.content.Context
+import com.tomasrepcik.shipwing.diagnostics.storage.DiagnosticRecorder
+import com.tomasrepcik.shipwing.downloads.DownloadRepository
+import com.tomasrepcik.shipwing.platform.AppDiagnostics
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
-import com.tomasrepcik.shipwing.platform.AppDiagnostics
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
-import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.platform.database.DatabasePassphraseStore
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
+import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.platform.security.DataEncryption
-import com.tomasrepcik.shipwing.downloads.DownloadRepository
+import com.tomasrepcik.shipwing.platform.then
 import com.tomasrepcik.shipwing.settings.SecureDataEraser
 import kotlinx.coroutines.withContext
 
 class LocalSecureDataEraser(
-    context: Context,
-    private val localDatabase: ShipWingDatabase,
+    private val databaseEraser: LocalDatabaseEraser,
     private val localDownloads: DownloadRepository,
-    private val localPassphraseStore: DatabasePassphraseStore,
     private val localEncryption: DataEncryption,
     private val dispatchers: DispatchersProvider,
+    private val diagnosticRecorder: DiagnosticRecorder,
 ) : SecureDataEraser {
-    private val applicationContext = context.applicationContext
 
     override suspend fun eraseAll(): AppResult<Unit> = withContext(dispatchers.io) {
-        runSuspendAsAppResult(::mapStorageError) {
-            check(localDownloads.eraseAll() is AppResult.Success) { "Encrypted downloads could not be erased" }
+        stopDiagnosticRecording()
+        val eraseResult = eraseEncryptedLocalData()
+        if (eraseResult is AppResult.Failure) {
+            resumeDiagnosticRecording()
+        }
+        eraseResult
+    }
 
-            localDatabase.clearAllTables()
-            localDatabase.close()
+    private suspend fun stopDiagnosticRecording() {
+        AppDiagnostics.connectRecorder(null)
+        diagnosticRecorder.stop()
+    }
 
-            check(applicationContext.deleteDatabase(DatabasePassphraseStore.DATABASE_NAME)) {
-                "Encrypted database could not be deleted"
-            }
+    private fun resumeDiagnosticRecording() {
+        diagnosticRecorder.start()
+        AppDiagnostics.connectRecorder(diagnosticRecorder::record)
+    }
 
-            check(localPassphraseStore.clear() is AppResult.Success) {
-                "Encrypted database passphrase could not be erased"
-            }
+    private suspend fun eraseEncryptedLocalData(): AppResult<Unit> =
+        localDownloads.eraseAll()
+            .then { databaseEraser.erase() }
+            .then { localEncryption.deleteAllKeys() }
+            .then { clearDiagnosticHistory() }
 
-            check(localEncryption.deleteAllKeys() is AppResult.Success) {
-                "Encryption keys could not be erased"
-            }
+    private suspend fun clearDiagnosticHistory(): AppResult<Unit> =
+        runSuspendAsAppResult(::mapStorageError) { AppDiagnostics.clearRecentIssues() }
+}
 
-            AppDiagnostics.clearRecentIssues()
+class LocalDatabaseEraser(
+    context: Context,
+    private val localDatabase: ShipWingDatabase,
+    private val localPassphraseStore: DatabasePassphraseStore,
+) {
+    private val applicationContext = context.applicationContext
+
+    suspend fun erase(): AppResult<Unit> = clearLocalDatabase()
+        .then { closeLocalDatabase() }
+        .then { deleteLocalDatabase() }
+        .then { localPassphraseStore.clear() }
+
+    private suspend fun clearLocalDatabase(): AppResult<Unit> =
+        runSuspendAsAppResult(::mapStorageError) { localDatabase.clearAllTables() }
+
+    private suspend fun closeLocalDatabase(): AppResult<Unit> =
+        runSuspendAsAppResult(::mapStorageError) { localDatabase.close() }
+
+    private suspend fun deleteLocalDatabase(): AppResult<Unit> {
+        val databaseDeletion = runSuspendAsAppResult(::mapStorageError) {
+            applicationContext.deleteDatabase(DatabasePassphraseStore.DATABASE_NAME)
+        }
+        return databaseDeletion.then { databaseDeleted ->
+            if (databaseDeleted) AppResult.Success(Unit) else databaseDeletionFailure()
         }
     }
 
-    private fun mapStorageError(throwable: Throwable) = AppError(
-        code = AppErrorCode.STORAGE,
-        diagnosticMessage = "Complete local data erase failed",
-        cause = throwable,
+    private fun databaseDeletionFailure(): AppResult.Failure = AppResult.Failure(
+        AppError(
+            code = AppErrorCode.STORAGE,
+            diagnosticMessage = "Encrypted database could not be deleted",
+        ),
     )
 }
+
+private fun mapStorageError(throwable: Throwable) = AppError(
+    code = AppErrorCode.STORAGE,
+    diagnosticMessage = "Complete local data erase failed",
+    cause = throwable,
+)

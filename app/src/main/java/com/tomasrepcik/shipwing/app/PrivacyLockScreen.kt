@@ -1,5 +1,6 @@
 package com.tomasrepcik.shipwing.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,8 @@ fun PrivacyLockScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(ShipWingSpacing.section),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .padding(ShipWingSpacing.section),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -39,11 +41,20 @@ fun PrivacyLockScreen(
         )
         Text(
             stringResource(R.string.privacy_locked),
+            color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(top = ShipWingSpacing.item),
         )
-        Text(stringResource(R.string.privacy_refresh_continues))
-        Button(onClick = onUnlock, modifier = Modifier.padding(top = ShipWingSpacing.section)) {
+        Text(
+            stringResource(R.string.privacy_refresh_continues),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            shape = MaterialTheme.shapes.small,
+            onClick = onUnlock,
+            modifier = Modifier.padding(top = ShipWingSpacing.section),
+        ) {
             Text(stringResource(R.string.action_unlock))
         }
     }

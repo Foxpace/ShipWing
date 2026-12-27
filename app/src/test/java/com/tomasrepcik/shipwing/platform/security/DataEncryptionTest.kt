@@ -22,6 +22,40 @@ class DataEncryptionTest {
     }
 
     @Test
+    fun `Given a large encrypted APK when read then decryption consumes large blocks`() {
+        // GIVEN
+        sut.createKeyIfMissing(EncryptionKey.APK_FILE)
+        val plaintext = ByteArray(256 * 1024) { it.toByte() }
+        val encoded = sut.encrypt(EncryptionKey.APK_FILE, plaintext) as AppResult.Success
+        var blockReads = 0
+        val input = object : java.io.ByteArrayInputStream(Base64.getDecoder().decode(encoded.value)) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                blockReads++
+                return super.read(buffer, offset, length)
+            }
+        }
+        // WHEN
+        val stream = sut.createDecryptingStream(input, EncryptionKey.APK_FILE) as AppResult.Success
+        val decrypted = stream.value.use { it.readBytes() }
+        // THEN
+        assertArrayEquals(plaintext, decrypted)
+        assertTrue("Large APKs must not trigger hundreds of tiny cipher updates", blockReads < 10)
+    }
+
+    @Test
+    fun `Given a truncated large encrypted APK when read then authentication fails`() {
+        // GIVEN
+        sut.createKeyIfMissing(EncryptionKey.APK_FILE)
+        val plaintext = ByteArray(256 * 1024) { it.toByte() }
+        val encoded = sut.encrypt(EncryptionKey.APK_FILE, plaintext) as AppResult.Success
+        val ciphertext = Base64.getDecoder().decode(encoded.value).dropLast(1).toByteArray()
+        // WHEN
+        val result = sut.decrypt(EncryptionKey.APK_FILE, Base64.getEncoder().encodeToString(ciphertext))
+        // THEN
+        assertTrue(result is AppResult.Failure)
+    }
+
+    @Test
     fun `Given plaintext and associated data when encrypted and decrypted then the plaintext round trips`() {
         // GIVEN
         val plaintext = "secret".encodeToByteArray()
@@ -46,7 +80,8 @@ class DataEncryptionTest {
         val plaintext = ByteArray(128) { index -> index.toByte() }
         val output = ByteArrayOutputStream()
         sut.createKeyIfMissing(EncryptionKey.APK_FILE)
-        sut.createEncryptingStream(output, EncryptionKey.APK_FILE).use { stream -> stream.write(plaintext) }
+        val streamResult = sut.createEncryptingStream(output, EncryptionKey.APK_FILE)
+        (streamResult as AppResult.Success).value.use { encryptingStream -> encryptingStream.write(plaintext) }
 
         // WHEN
         val decrypted = sut.decrypt(

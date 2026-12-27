@@ -1,12 +1,7 @@
 package com.tomasrepcik.shipwing.accounts.google
 
-import com.google.android.gms.auth.api.identity.AuthorizationClient
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.accounts.google.GoogleUserInfoDto
-import com.tomasrepcik.shipwing.accounts.google.GoogleUserInfoService
-import com.tomasrepcik.shipwing.accounts.google.GoogleAccountAuthorizationRepository
-import java.lang.reflect.Proxy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,7 +12,7 @@ class GoogleAccountAuthorizationRepositoryTest {
         // GIVEN
         val remoteUserInfoService = FakeUserInfoService(GoogleUserInfoDto(email = "qa@example.com"))
         val repository = GoogleAccountAuthorizationRepository(
-            unusedAuthorizationClient(),
+            { error("No authorization needed for a profile lookup") },
             remoteUserInfoService,
         )
 
@@ -33,7 +28,7 @@ class GoogleAccountAuthorizationRepositoryTest {
     fun `Given a Google profile without an email when it is loaded then validation fails`() = runTest {
         // GIVEN
         val repository = GoogleAccountAuthorizationRepository(
-            unusedAuthorizationClient(),
+            { error("No authorization needed for a profile lookup") },
             FakeUserInfoService(GoogleUserInfoDto()),
         )
 
@@ -47,15 +42,11 @@ class GoogleAccountAuthorizationRepositoryTest {
         )
     }
 
-    private fun unusedAuthorizationClient(): AuthorizationClient = Proxy.newProxyInstance(
-        AuthorizationClient::class.java.classLoader,
-        arrayOf(AuthorizationClient::class.java),
-    ) { _, method, _ -> error("AuthorizationClient.${method.name} was not expected") } as AuthorizationClient
-
     private class FakeUserInfoService(
         private val remoteUserInfo: GoogleUserInfoDto,
     ) : GoogleUserInfoService {
         var authorization: String? = null
+            private set
 
         override suspend fun fetchUserInfo(authorization: String): GoogleUserInfoDto {
             this.authorization = authorization

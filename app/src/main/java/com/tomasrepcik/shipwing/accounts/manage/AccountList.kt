@@ -23,11 +23,11 @@ internal fun AccountList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = ShipWingSpacing.screen,
-            top = ShipWingSpacing.compact,
+            top = ShipWingSpacing.screen,
             end = ShipWingSpacing.screen,
             bottom = ShipWingSpacing.section,
         ),
-        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+        verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.screen),
     ) {
         items(accounts, key = { account -> account.id.value }) { account ->
             AccountCard(

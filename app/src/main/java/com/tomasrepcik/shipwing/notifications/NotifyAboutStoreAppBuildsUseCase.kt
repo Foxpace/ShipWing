@@ -1,45 +1,50 @@
 package com.tomasrepcik.shipwing.notifications
 
+import com.tomasrepcik.shipwing.accounts.AccountId
 import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.platform.recordFailure
 import com.tomasrepcik.shipwing.platform.then
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuildId
-import com.tomasrepcik.shipwing.notifications.PublishedBuildNotificationRepository
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationPublisher
-import com.tomasrepcik.shipwing.notifications.StoreAppBuildNotificationSource
+import com.tomasrepcik.shipwing.storeapps.StoreAppDetails
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.storeapps.StoreAppRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class NotifyAboutStoreAppBuildsUseCase(
-    private val notificationSource: StoreAppBuildNotificationSource,
-    private val notificationLedger: PublishedBuildNotificationRepository,
-    private val notificationPolicy: StoreAppBuildNotificationPolicy,
+    private val storeApps: StoreAppRepository,
+    private val notificationLedger: BuildNotificationDeliveryRepository,
     private val notificationPublisher: StoreAppBuildNotificationPublisher,
 ) {
-    suspend operator fun invoke(newStoreAppBuildKeys: List<StoreAppBuildId>): AppResult<Unit> =
-        notificationPublisher.createChannel().then { notifyDistinctBuilds(newStoreAppBuildKeys.distinct()) }
+    // Concurrent manual and background refreshes must not both publish before Room acknowledges a build.
+    private val delivery = Mutex()
 
-    private suspend fun notifyDistinctBuilds(newStoreAppBuildKeys: List<StoreAppBuildId>): AppResult<Unit> {
-        for (storeAppBuildKey in newStoreAppBuildKeys) {
-            val notificationResult = notificationLedger.wasHandled(storeAppBuildKey).then { wasAlreadyHandled ->
-                if (wasAlreadyHandled) AppResult.Success(Unit) else notifyBuildIfNeeded(storeAppBuildKey)
-            }
-            if (notificationResult is AppResult.Failure) return notificationResult
+    suspend operator fun invoke(accountId: AccountId): AppResult<Unit> = delivery.withLock {
+        notificationLedger.pending(accountId).recordFailure("loadPendingNotifications").then { keys ->
+            if (keys.isEmpty()) AppResult.Success(Unit)
+            else notificationPublisher.createChannel()
+                .recordFailure("createNotificationChannel")
+                .then { notifyPendingBuilds(keys) }
         }
-
-        return AppResult.Success(Unit)
     }
 
-    private suspend fun notifyBuildIfNeeded(storeAppBuildKey: StoreAppBuildId): AppResult<Unit> =
-        notificationSource.notification(storeAppBuildKey).then { storeAppBuildNotification ->
-            val publicationResult = if (storeAppBuildNotification == null) {
-                AppResult.Success(Unit)
-            } else {
-                notificationPolicy.allows(storeAppBuildNotification).then { isNotificationAllowed ->
-                    if (isNotificationAllowed) {
-                        notificationPublisher.publish(storeAppBuildNotification)
-                    } else {
-                        AppResult.Success(Unit)
-                    }
-                }
+    private suspend fun notifyPendingBuilds(keys: List<StoreAppBuildId>): AppResult<Unit> {
+        val snapshots = mutableMapOf<StoreAppPackageId, AppResult<StoreAppDetails>>()
+        var firstFailure: AppResult.Failure? = null
+        for (key in keys) {
+            val details = snapshots.getOrPut(key.storeAppPackageId) {
+                storeApps.observeStoreAppDetails(key.storeAppPackageId).first().recordFailure("readNotificationApp")
             }
-            publicationResult.then { notificationLedger.markHandled(storeAppBuildKey) }
+            val publication = details.then { publishIfAllowed(it, key) }
+                .then { notificationLedger.markHandled(key).recordFailure("acknowledgeBuildNotification") }
+            if (publication is AppResult.Failure && firstFailure == null) firstFailure = publication
         }
+        return firstFailure ?: AppResult.Success(Unit)
+    }
+
+    private fun publishIfAllowed(details: StoreAppDetails, key: StoreAppBuildId): AppResult<Unit> {
+        val notification = details.notificationFor(key) ?: return AppResult.Success(Unit)
+        return notificationPublisher.publish(notification).recordFailure("publishStoreAppBuildNotification")
+    }
 }

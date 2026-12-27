@@ -1,18 +1,13 @@
 package com.tomasrepcik.shipwing.settings
 
+import com.tomasrepcik.shipwing.testing.TestClock
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.settings.ShipWingSettings
-import com.tomasrepcik.shipwing.settings.ThemeMode
-import com.tomasrepcik.shipwing.settings.SettingsAction
-import com.tomasrepcik.shipwing.settings.SettingsEffect
-import com.tomasrepcik.shipwing.settings.SettingsViewModel
-import com.tomasrepcik.shipwing.settings.PrivacySession
 import com.tomasrepcik.shipwing.testing.FakeSecureDataEraser
 import com.tomasrepcik.shipwing.testing.FakeSettingsRepository
 import com.tomasrepcik.shipwing.testing.MainDispatcherRule
-import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -20,10 +15,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +28,7 @@ class SettingsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private val eraser = FakeSecureDataEraser()
     private lateinit var settings: FakeSettingsRepository
     private lateinit var sut: SettingsViewModel
     private lateinit var applicationScope: CoroutineScope
@@ -43,10 +39,10 @@ class SettingsViewModelTest {
         applicationScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.dispatcher)
         val privacySession = PrivacySession(
             settings,
-            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            TestClock(Instant.EPOCH),
             applicationScope,
         )
-        sut = SettingsViewModel(settings, FakeSecureDataEraser(), privacySession)
+        sut = SettingsViewModel(settings, eraser, privacySession)
     }
 
     @After
@@ -151,4 +147,56 @@ class SettingsViewModelTest {
 
     private fun FakeSettingsRepository.currentSettings(): ShipWingSettings =
         (settingsState.value as AppResult.Success<ShipWingSettings>).value
+
+    @Test
+    fun `Given a cancelled erase when a stale confirmation arrives then no data is erased`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            sut.onAction(SettingsAction.EraseAllClicked)
+            assertEquals(EraseState.AWAITING_CONFIRMATION, sut.state.value.eraseState)
+            sut.onAction(SettingsAction.EraseAllCancelled)
+
+            // WHEN
+            sut.onAction(SettingsAction.EraseAllConfirmed)
+            advanceUntilIdle()
+
+            // THEN
+            assertEquals(EraseState.IDLE, sut.state.value.eraseState)
+            assertEquals(0, eraser.eraseCalls)
+        }
+
+    @Test
+    fun `Given an erase dialog when confirmed twice then only one erase starts and the app restarts`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            sut.onAction(SettingsAction.EraseAllClicked)
+
+            // WHEN
+            sut.onAction(SettingsAction.EraseAllConfirmed)
+            sut.onAction(SettingsAction.EraseAllConfirmed)
+            advanceUntilIdle()
+
+            // THEN
+            assertEquals(EraseState.ERASING, sut.state.value.eraseState)
+            assertEquals(1, eraser.eraseCalls)
+            assertEquals(SettingsEffect.RestartAfterErase, sut.effects.first())
+        }
+
+    @Test
+    fun `Given a failed erase when trying again then confirmation is required again`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // GIVEN
+            eraser.eraseResult = AppResult.Failure(AppError(AppErrorCode.STORAGE, "erase failed"))
+            sut.onAction(SettingsAction.EraseAllClicked)
+            sut.onAction(SettingsAction.EraseAllConfirmed)
+            advanceUntilIdle()
+
+            // WHEN
+            sut.onAction(SettingsAction.EraseAllClicked)
+
+            // THEN
+            assertTrue(sut.state.value.notice != null)
+            assertEquals(EraseState.AWAITING_CONFIRMATION, sut.state.value.eraseState)
+            assertEquals(1, eraser.eraseCalls)
+        }
 }

@@ -1,137 +1,108 @@
 package com.tomasrepcik.shipwing.storeapps.browse
 
-import com.tomasrepcik.shipwing.platform.AppError
-import com.tomasrepcik.shipwing.platform.UiText
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackage
 import com.tomasrepcik.shipwing.accounts.Account
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.platform.AppError
+import com.tomasrepcik.shipwing.platform.UserNotice
+import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackage
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.storeapps.icons.AppIconBytes
+import com.tomasrepcik.shipwing.storeapps.manage.AppInstallationState
+import com.tomasrepcik.shipwing.storeapps.manage.InstallationAnswer
+import com.tomasrepcik.shipwing.storeapps.manage.InstallationPrompt
+import com.tomasrepcik.shipwing.storeapps.manage.installButton
+import java.time.Instant
 
 data class ApplicationsUiState(
+    val icons: Map<StoreAppPackageId, AppIconBytes> = emptyMap(),
+    val installations: Map<StoreAppPackageId, AppInstallationState> = emptyMap(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val applications: List<StoreAppPackage> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val query: String = "",
-    val favoritesOnly: Boolean = false,
-    val accountFilter: AccountId? = null,
-    val installedFilter: InstalledFilter = InstalledFilter.ALL,
-    val newBuildsOnly: Boolean = false,
-    val sort: ApplicationSort = ApplicationSort.NAME,
-    val group: ApplicationGroup = ApplicationGroup.NONE,
-    val showManualPackageDialog: Boolean = false,
-    val manualPackageName: String = "",
-    val manualAccountId: AccountId? = null,
     val error: AppError? = null,
-    val notice: UiText? = null,
+    val notice: UserNotice? = null,
 ) {
-    val visibleApplications: List<StoreAppPackage>
-        get() = applications.filter { storeAppPackage ->
-            val matchesFavoriteFilter = !favoritesOnly || storeAppPackage.isFavorite
-            val matchesAccountFilter = accountFilter == null ||
-                storeAppPackage.storeAppPackageId.accountId == accountFilter
-            val matchesInstalledFilter = installedFilter.matches(storeAppPackage)
-            val matchesBuildFilter = !newBuildsOnly || storeAppPackage.hasUpdate()
-            val matchesSearch = query.isBlank() ||
-                storeAppPackage.displayName.contains(query, ignoreCase = true) ||
-                storeAppPackage.storeAppPackageId.packageName.contains(query, ignoreCase = true)
-            matchesFavoriteFilter &&
-                matchesAccountFilter &&
-                matchesInstalledFilter &&
-                matchesBuildFilter &&
-                matchesSearch
-        }.sortedWith(sort.comparator)
+    val installationPrompt: InstallationPrompt?
+        get() = installations.values.firstNotNullOfOrNull { it as? InstallationPrompt }
 
-    val availableAccounts: List<Pair<AccountId, String>>
-        get() = accounts.map { account -> account.id to account.label }
-            .sortedBy { (_, label) -> label.lowercase() }
+    private val nameCounts by lazy {
+        applications.groupingBy { app ->
+            app.storeAppPackageId.accountId to app.displayName.lowercase()
+        }.eachCount()
+    }
 
-    fun calculateGroupKey(storeAppPackage: StoreAppPackage): ApplicationGroupKey? = when (group) {
-        ApplicationGroup.NONE -> null
-        ApplicationGroup.NAME -> ApplicationGroupKey.Dynamic(
-            storeAppPackage.displayName.firstOrNull()?.uppercase() ?: "#",
+    fun cardFor(app: StoreAppPackage): ApplicationCardState {
+        val id = app.storeAppPackageId
+        val sharedName = nameCounts.getOrDefault(id.accountId to app.displayName.lowercase(), 0) > 1
+        val packageMatch = query.isNotBlank() && id.packageName.contains(query.trim(), ignoreCase = true)
+        val showPackage = sharedName || packageMatch
+        return ApplicationCardState(
+            app = app,
+            icon = icons[id],
+            installation = installations[id],
+            showPackageName = showPackage && app.displayName != id.packageName,
         )
-        ApplicationGroup.PACKAGE -> ApplicationGroupKey.Dynamic(
-            storeAppPackage.storeAppPackageId.packageName.substringBefore('.'),
-        )
-        ApplicationGroup.ACCOUNT -> ApplicationGroupKey.Dynamic(storeAppPackage.accountLabel)
-        ApplicationGroup.INSTALLED -> if (storeAppPackage.installedVersionCode == null) {
-            ApplicationGroupKey.NotInstalled
-        } else {
-            ApplicationGroupKey.Installed
+    }
+
+    val needsAccount: Boolean
+        get() {
+            val loaded = !isLoading && error == null
+            val noProfiles = accounts.isEmpty() && applications.isEmpty()
+            return loaded && noProfiles
         }
-        ApplicationGroup.UPDATE -> if (storeAppPackage.hasUpdate()) {
-            ApplicationGroupKey.UpdateAvailable
-        } else {
-            ApplicationGroupKey.UpToDate
-        }
-        ApplicationGroup.RECENT -> storeAppPackage.lastUpdatedAt?.toString()?.substringBefore('T')
-            ?.let(ApplicationGroupKey::Dynamic) ?: ApplicationGroupKey.UnknownDate
+
+    val visibleApplications: List<StoreAppPackage> by lazy {
+        val search = query.trim()
+        applications.filter { app ->
+            app.displayName.contains(search, ignoreCase = true) ||
+                app.storeAppPackageId.packageName.contains(search, ignoreCase = true)
+        }.sortedBy { app -> app.displayName.lowercase() }
+    }
+
+    val accountGroups: List<AppAccountGroup> by lazy {
+        val refreshTimes = accounts.associate { it.id to it.lastRefreshedAt }
+        visibleApplications.groupBy { it.storeAppPackageId.accountId }
+            .map { (id, apps) -> AppAccountGroup(id, apps.first().accountLabel, apps, refreshTimes[id]) }
+            .sortedBy { it.label.lowercase() }
     }
 }
 
-sealed interface ApplicationGroupKey {
-    data class Dynamic(val label: String) : ApplicationGroupKey
-    data object Installed : ApplicationGroupKey
-    data object NotInstalled : ApplicationGroupKey
-    data object UpdateAvailable : ApplicationGroupKey
-    data object UpToDate : ApplicationGroupKey
-    data object UnknownDate : ApplicationGroupKey
+data class AppAccountGroup(
+    val id: AccountId,
+    val label: String,
+    val apps: List<StoreAppPackage>,
+    val lastRefreshedAt: Instant?,
+)
+
+data class ApplicationCardState(
+    val app: StoreAppPackage,
+    val icon: AppIconBytes?,
+    val installation: AppInstallationState?,
+    val showPackageName: Boolean,
+) {
+    val installButton = app.latestBuild?.installButton(app.installedVersionCode, installation)
 }
-
-enum class InstalledFilter {
-    ALL,
-    INSTALLED,
-    NOT_INSTALLED;
-
-    fun matches(storeAppPackage: StoreAppPackage): Boolean = when (this) {
-        ALL -> true
-        INSTALLED -> storeAppPackage.installedVersionCode != null
-        NOT_INSTALLED -> storeAppPackage.installedVersionCode == null
-    }
-}
-
-enum class ApplicationSort(val comparator: Comparator<StoreAppPackage>) {
-    NAME(compareBy(String.CASE_INSENSITIVE_ORDER) { storeAppPackage -> storeAppPackage.displayName }),
-    PACKAGE(
-        compareBy(String.CASE_INSENSITIVE_ORDER) { storeAppPackage ->
-            storeAppPackage.storeAppPackageId.packageName
-        },
-    ),
-    ACCOUNT(compareBy(String.CASE_INSENSITIVE_ORDER) { storeAppPackage -> storeAppPackage.accountLabel }),
-    INSTALLED(compareBy<StoreAppPackage> { storeAppPackage -> storeAppPackage.installedVersionCode == null }
-        .thenByDescending { storeAppPackage -> storeAppPackage.installedVersionCode }),
-    UPDATE(compareByDescending<StoreAppPackage> { storeAppPackage -> storeAppPackage.hasUpdate() }
-        .thenBy(String.CASE_INSENSITIVE_ORDER) { storeAppPackage -> storeAppPackage.displayName }),
-    RECENT(compareByDescending { storeAppPackage -> storeAppPackage.lastUpdatedAt }),
-}
-
-enum class ApplicationGroup { NONE, NAME, PACKAGE, ACCOUNT, INSTALLED, UPDATE, RECENT }
-
-private fun StoreAppPackage.hasUpdate(): Boolean = latestVersionCode != null &&
-    (installedVersionCode == null || latestVersionCode > installedVersionCode)
 
 sealed interface ApplicationsAction {
+    data object AddAccountClicked : ApplicationsAction
+    data object OpenIntroduction : ApplicationsAction
+    data object OpenSettings : ApplicationsAction
+    data class InstallClicked(val build: StoreAppBuild) : ApplicationsAction
+    data class InstallationAnswered(val answer: InstallationAnswer) : ApplicationsAction
     data object ScreenOpened : ApplicationsAction
     data object RetryClicked : ApplicationsAction
     data object NoticeShown : ApplicationsAction
     data object RefreshClicked : ApplicationsAction
-    data object AddManualPackageClicked : ApplicationsAction
-    data class ManualPackageChanged(val packageName: String) : ApplicationsAction
-    data class ManualAccountChanged(val accountId: AccountId) : ApplicationsAction
-    data object ManualPackageConfirmed : ApplicationsAction
-    data object ManualPackageCancelled : ApplicationsAction
     data class QueryChanged(val query: String) : ApplicationsAction
-    data class FavoritesOnlyChanged(val isEnabled: Boolean) : ApplicationsAction
-    data class AccountFilterChanged(val accountId: AccountId?) : ApplicationsAction
-    data class InstalledFilterChanged(val installedFilter: InstalledFilter) : ApplicationsAction
-    data class NewBuildsOnlyChanged(val isEnabled: Boolean) : ApplicationsAction
-    data class SortChanged(val applicationSort: ApplicationSort) : ApplicationsAction
-    data class GroupChanged(val applicationGroup: ApplicationGroup) : ApplicationsAction
-    data class FavoriteClicked(val storeAppPackageId: StoreAppPackageId) : ApplicationsAction
     data class ApplicationClicked(val storeAppPackageId: StoreAppPackageId) : ApplicationsAction
 }
 
 sealed interface ApplicationsEffect {
+    data object NavigateToOnboarding : ApplicationsEffect
+    data object NavigateToIntroduction : ApplicationsEffect
+    data object NavigateToSettings : ApplicationsEffect
     data class NavigateToDetails(val storeAppPackageId: StoreAppPackageId) : ApplicationsEffect
 }

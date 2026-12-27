@@ -3,12 +3,14 @@ package com.tomasrepcik.shipwing.accounts.manage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.AppResult
-import com.tomasrepcik.shipwing.platform.createUiText
 import com.tomasrepcik.shipwing.accounts.AccountRepository
 import com.tomasrepcik.shipwing.accounts.RemoveAccountUseCase
-import kotlinx.coroutines.channels.Channel
+import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.platform.createUiText
+import com.tomasrepcik.shipwing.platform.recordFailure
+import com.tomasrepcik.shipwing.platform.toUserNotice
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,7 @@ class AccountsViewModel(
 
     fun onAction(action: AccountsAction) {
         when (action) {
+            AccountsAction.BackClicked -> sendEffect(AccountsEffect.NavigateBack)
             AccountsAction.ScreenOpened -> observeAccounts()
             AccountsAction.RetryClicked -> retryObservation()
             AccountsAction.NoticeShown -> _state.update { currentState -> currentState.copy(notice = null) }
@@ -46,17 +49,16 @@ class AccountsViewModel(
     private fun observeAccounts() {
         if (accountObservationJob?.isActive == true) return
         accountObservationJob = viewModelScope.launch {
-            accountRepository.observeAccounts().collect { accountObservationResult ->
-                when (accountObservationResult) {
-                    is AppResult.Success -> _state.update { currentState ->
-                        currentState.copy(
+            accountRepository.observeAccounts().collect { observation ->
+                observation.recordFailure("observeAccounts")
+                _state.update { current ->
+                    when (observation) {
+                        is AppResult.Success -> current.copy(
                             isLoading = false,
-                            accounts = accountObservationResult.value,
+                            accounts = observation.value,
                             error = null,
                         )
-                    }
-                    is AppResult.Failure -> _state.update { currentState ->
-                        currentState.copy(isLoading = false, error = accountObservationResult.error)
+                        is AppResult.Failure -> current.copy(isLoading = false, error = observation.error)
                     }
                 }
             }
@@ -65,23 +67,11 @@ class AccountsViewModel(
 
     private fun retryObservation() {
         accountObservationJob?.cancel()
-        accountObservationJob = null
-
         _state.update { currentState ->
             currentState.copy(isLoading = true, error = null)
         }
 
         observeAccounts()
-    }
-
-    private fun runAccountUpdate(accountUpdate: suspend () -> AppResult<Unit>) {
-        viewModelScope.launch {
-            if (accountUpdate() is AppResult.Failure) {
-                _state.update { currentState ->
-                    currentState.copy(notice = createUiText(R.string.account_update_failed))
-                }
-            }
-        }
     }
 
     private fun sendEffect(effect: AccountsEffect) {
@@ -93,6 +83,12 @@ class AccountsViewModel(
 
         _state.update { currentState -> currentState.copy(pendingRemovalId = null) }
 
-        runAccountUpdate { removeAccountUseCase(accountId) }
+        viewModelScope.launch {
+            val removal = removeAccountUseCase(accountId).recordFailure("removeAccount")
+            if (removal is AppResult.Failure) {
+                val notice = removal.error.toUserNotice(createUiText(R.string.account_update_failed))
+                _state.update { it.copy(notice = notice) }
+            }
+        }
     }
 }

@@ -1,6 +1,8 @@
 package com.tomasrepcik.shipwing.storeapps.googleplay
 
+import com.tomasrepcik.shipwing.platform.network.googleBodyResult
 import com.tomasrepcik.shipwing.platform.AppResult
+import com.tomasrepcik.shipwing.storeapps.TrackType
 import com.tomasrepcik.shipwing.accounts.AccountId
 
 internal class GooglePlayStoreAppRemoteDataSource(
@@ -22,16 +24,21 @@ internal class GooglePlayStoreAppRemoteDataSource(
         accountId: AccountId,
         packageName: String,
         versionCode: Long,
+        trackType: TrackType,
     ): AppResult<DownloadableApkSet> {
-        val googlePlayApksResult = authorizedGooglePlayClient.execute(
+        val googlePlayApksResult = authorizedGooglePlayClient.executeResult(
             accountId,
             "downloadable APK lookup",
-        ) { authorization -> androidPublisherService.fetchDownloadableApks(packageName, versionCode, authorization) }
+        ) { authorization ->
+            androidPublisherService.fetchDownloadableApks(packageName, versionCode, authorization)
+                .googleBodyResult("downloadable APK lookup")
+        }
         return when (googlePlayApksResult) {
             is AppResult.Success -> downloadableApkSetSelector.selectForDevice(
                 googlePlayApksResult.value,
                 packageName,
                 versionCode,
+                trackType,
             )
             is AppResult.Failure -> googlePlayApksResult
         }
@@ -45,16 +52,18 @@ internal class GooglePlayStoreAppRemoteDataSource(
                 authorization,
                 pageToken = pageToken,
             )
-            remoteStoreAppPackages += remoteStoreAppPackagePage.apps.map(ReportingApp::toRemote)
+            remoteStoreAppPackages += remoteStoreAppPackagePage.apps.orEmpty().map(ReportingApp::toRemote)
             pageToken = remoteStoreAppPackagePage.nextPageToken
         } while (!pageToken.isNullOrBlank())
         return remoteStoreAppPackages
     }
 
-    private suspend fun loadStoreAppBuilds(packageName: String, authorization: String): List<RemoteStoreAppBuild> =
-        playReportingService.fetchReleaseFilterOptions(packageName, authorization).tracks.flatMap { remoteTrack ->
-            remoteTrack.servingReleases.flatMap { remoteRelease ->
+    private suspend fun loadStoreAppBuilds(packageName: String, authorization: String): List<RemoteStoreAppBuild> {
+        val remoteFilterOptions = playReportingService.fetchReleaseFilterOptions(packageName, authorization)
+        return remoteFilterOptions.tracks.orEmpty().flatMap { remoteTrack ->
+            remoteTrack.servingReleases.orEmpty().flatMap { remoteRelease ->
                 remoteRelease.toRemote(packageName, remoteTrack)
             }
         }
+    }
 }

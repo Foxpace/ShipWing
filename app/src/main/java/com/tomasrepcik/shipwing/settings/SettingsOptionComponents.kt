@@ -2,10 +2,14 @@
 
 package com.tomasrepcik.shipwing.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -15,12 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.design.ShipWingCard
 import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
-import com.tomasrepcik.shipwing.settings.NotificationStatus
-import com.tomasrepcik.shipwing.settings.ThemeMode
 
 @Composable
 internal fun ThemeModeSelector(
@@ -28,13 +31,19 @@ internal fun ThemeModeSelector(
     onSelected: (ThemeMode) -> Unit,
 ) {
     SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ShipWingSpacing.screen),
     ) {
         ThemeMode.entries.forEachIndexed { index, themeMode ->
             SegmentedButton(
                 selected = themeMode == selected,
                 onClick = { onSelected(themeMode) },
-                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size, MaterialTheme.shapes.small),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = MaterialTheme.colorScheme.primary,
+                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                    activeBorderColor = MaterialTheme.colorScheme.primary,
+                    inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
                 label = { Text(themeMode.displayName()) },
             )
         }
@@ -58,30 +67,34 @@ internal fun SettingsSectionTitle(title: String) {
             start = ShipWingSpacing.screen,
             top = ShipWingSpacing.section,
             end = ShipWingSpacing.screen,
-            bottom = ShipWingSpacing.compact,
+            bottom = ShipWingSpacing.item,
         ),
     )
 }
 
 @Composable
-internal fun SettingsCard(content: @Composable () -> Unit) {
-    ShipWingCard(Modifier.fillMaxWidth().padding(horizontal = ShipWingSpacing.screen)) {
-        Column(content = { content() })
-    }
-}
-
-@Composable
 internal fun SettingSwitchRow(
     title: String,
+    icon: ImageVector,
     description: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(ShipWingSpacing.screen),
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .padding(ShipWingSpacing.screen),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(
+            Modifier.weight(1f).padding(start = ShipWingSpacing.item),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.detail),
+        ) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             description?.let { visibleDescription ->
                 Text(
@@ -96,16 +109,5 @@ internal fun SettingSwitchRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.padding(start = ShipWingSpacing.item),
         )
-    }
-}
-
-@Composable
-internal fun TrackNotificationSetting(
-    title: String,
-    status: NotificationStatus,
-    onStatusChange: (NotificationStatus) -> Unit,
-) {
-    SettingSwitchRow(title = title, checked = status.isEnabled) { enabled ->
-        onStatusChange(NotificationStatus.createFrom(enabled))
     }
 }

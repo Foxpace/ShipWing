@@ -1,26 +1,27 @@
 package com.tomasrepcik.shipwing.downloads.storage
 
 import androidx.room.withTransaction
+import com.tomasrepcik.shipwing.accounts.AccountId
+import com.tomasrepcik.shipwing.downloads.APK_VERIFICATION_REASON_CONTEXT
+import com.tomasrepcik.shipwing.downloads.ApkSetDownload
+import com.tomasrepcik.shipwing.downloads.DownloadRepository
+import com.tomasrepcik.shipwing.downloads.DownloadStart
+import com.tomasrepcik.shipwing.downloads.DownloadedApkSet
+import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
 import com.tomasrepcik.shipwing.platform.AppError
 import com.tomasrepcik.shipwing.platform.AppErrorCode
 import com.tomasrepcik.shipwing.platform.AppResult
 import com.tomasrepcik.shipwing.platform.DispatchersProvider
-import com.tomasrepcik.shipwing.platform.emitFailureOrThrowCancellation
-import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
 import com.tomasrepcik.shipwing.platform.database.ShipWingDatabase
-import com.tomasrepcik.shipwing.accounts.AccountId
-import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
-import com.tomasrepcik.shipwing.storeapps.BuildState
-import com.tomasrepcik.shipwing.downloads.ApkSetDownload
+import com.tomasrepcik.shipwing.platform.emitFailureOrThrowCancellation
+import com.tomasrepcik.shipwing.platform.map
+import com.tomasrepcik.shipwing.platform.runSuspendAsAppResult
+import com.tomasrepcik.shipwing.platform.security.StoredApkFileKey
+import com.tomasrepcik.shipwing.platform.then
+import com.tomasrepcik.shipwing.storeapps.ApkAvailability
 import com.tomasrepcik.shipwing.storeapps.StoreAppBuild
-import com.tomasrepcik.shipwing.downloads.storage.DownloadedApkSetEntity
-import com.tomasrepcik.shipwing.downloads.storage.storedApkFileKeys
-import com.tomasrepcik.shipwing.downloads.storage.toDomain
-import com.tomasrepcik.shipwing.downloads.DownloadedApkSet
-import com.tomasrepcik.shipwing.downloads.APK_VERIFICATION_REASON_CONTEXT
-import com.tomasrepcik.shipwing.downloads.DownloadRepository
-import com.tomasrepcik.shipwing.downloads.transfer.ActiveDownloadOperation
-import com.tomasrepcik.shipwing.downloads.verification.apkVerificationExplanation
+import com.tomasrepcik.shipwing.storeapps.StoreAppPackageId
+import com.tomasrepcik.shipwing.storeapps.storage.StoreAppBuildStateUpdate
 import java.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -57,58 +58,30 @@ internal class RoomDownloadRepository(
 
     override fun observeStorageBytes(): Flow<Long> = localDownloadedApkSets.observeStorageBytes()
 
-    override suspend fun downloadBuild(build: StoreAppBuild, cellularApproved: Boolean): AppResult<String> =
+    override suspend fun downloadBuild(build: StoreAppBuild, cellularApproved: Boolean): AppResult<DownloadStart> =
         activeDownloadOperation.start(build, cellularApproved)
 
     override suspend fun downloadedApkSet(
         downloadId: String,
     ): AppResult<DownloadedApkSet?> = withContext(dispatchers.io) {
-        val localDownloadedApkSetResult = runSuspendAsAppResult(::mapDownloadStorageError) {
-            localDownloadedApkSets.downloadedApkSet(downloadId)
-        }
-        if (localDownloadedApkSetResult is AppResult.Failure) return@withContext localDownloadedApkSetResult
-
-        val localDownloadedApkSet = (localDownloadedApkSetResult as AppResult.Success).value
-            ?: return@withContext AppResult.Success(null)
-
-        val localApkFileKeysResult = localDownloadedApkSet.storedApkFileKeys()
-        if (localApkFileKeysResult is AppResult.Failure) return@withContext localApkFileKeysResult
-
-        val localApkFileKeys = (localApkFileKeysResult as AppResult.Success).value
-        if (localApkFileKeys.isEmpty()) return@withContext AppResult.Success(null)
-
         runSuspendAsAppResult(::mapDownloadStorageError) {
-            val localInstalledVersion = localStoreApps
-                .storeAppPackage(localDownloadedApkSet.accountId, localDownloadedApkSet.packageName)
-                ?.installedVersionCode
-
-            localDownloadedApkSet.toDownloadedApkSet(localApkFileKeys, localInstalledVersion)
+            localDownloadedApkSets.downloadedApkSet(downloadId)
+        }.then { saved ->
+            if (saved == null || saved.rejected) return@then AppResult.Success(null)
+            saved.storedApkFileKeys().map { keys ->
+                if (keys.isEmpty()) null else saved.toDownloadedApkSet(keys)
+            }
         }
     }
 
     override suspend fun markInstalled(downloadId: String): AppResult<Unit> = withContext(dispatchers.io) {
-        val localDownloadedApkSetResult = runSuspendAsAppResult(::mapDownloadStorageError) {
-            localDownloadedApkSets.downloadedApkSet(downloadId)
-        }
-        if (localDownloadedApkSetResult is AppResult.Failure) return@withContext localDownloadedApkSetResult
-
-        val localDownloadedApkSet = (localDownloadedApkSetResult as AppResult.Success).value
-            ?: return@withContext AppResult.Failure(
-                AppError(
-                    code = AppErrorCode.STORAGE,
-                    diagnosticMessage = "Downloaded APK set disappeared before installation completed",
-                ),
-            )
-
         runSuspendAsAppResult(::mapDownloadStorageError) {
-            localDatabase.withTransaction {
-                localDownloadedApkSets.markUsed(localDownloadedApkSet.downloadId, clock.millis())
-                localStoreApps.markInstalled(
-                    localDownloadedApkSet.accountId,
-                    localDownloadedApkSet.packageName,
-                    localDownloadedApkSet.versionCode,
-                )
-            }
+            localDownloadedApkSets.markUsed(downloadId, clock.millis())
+        }.then { updated ->
+            if (updated > 0) AppResult.Success(Unit)
+            else AppResult.Failure(
+                AppError(AppErrorCode.STORAGE, "Downloaded APK set disappeared before installation completed"),
+            )
         }
     }
 
@@ -118,18 +91,19 @@ internal class RoomDownloadRepository(
                 val localDownloadedApkSet = localDownloadedApkSets.downloadedApkSet(downloadId)
                     ?: return@runSuspendAsAppResult
 
-                val buildStateExplanationToWrite = apkVerificationExplanation(
-                    error.context[APK_VERIFICATION_REASON_CONTEXT],
-                )
 
-                localStoreApps.updateBuildState(
-                    localDownloadedApkSet.accountId,
-                    localDownloadedApkSet.packageName,
-                    localDownloadedApkSet.versionCode,
-                    BuildState.INCOMPATIBLE.name,
-                    buildStateExplanationToWrite
-                        ?: "The downloaded APK set is not safe or compatible for installation.",
+                val rejection = StoreAppBuildStateUpdate(
+                    accountId = localDownloadedApkSet.accountId,
+                    packageName = localDownloadedApkSet.packageName,
+                    track = localDownloadedApkSet.track,
+                    versionCode = localDownloadedApkSet.versionCode,
+                    apkAvailability = ApkAvailability.INCOMPATIBLE,
+                    stateExplanation = error.context[APK_VERIFICATION_REASON_CONTEXT],
                 )
+                localDatabase.withTransaction {
+                    localDownloadedApkSets.reject(downloadId)
+                    localStoreApps.updateBuildState(rejection)
+                }
             }
         }
 
@@ -156,8 +130,7 @@ internal class RoomDownloadRepository(
 }
 
 private fun DownloadedApkSetEntity.toDownloadedApkSet(
-    localApkFileKeys: List<com.tomasrepcik.shipwing.platform.security.StoredApkFileKey>,
-    localInstalledVersion: Long?,
+    localApkFileKeys: List<StoredApkFileKey>,
 ) = DownloadedApkSet(
     id = downloadId,
     storeAppPackageId = StoreAppPackageId(AccountId(accountId), packageName),
@@ -166,7 +139,7 @@ private fun DownloadedApkSetEntity.toDownloadedApkSet(
     versionCode = versionCode,
     storedApkFileKeys = localApkFileKeys,
     expectedCertificateSha256 = expectedCertificateSha256,
-    installedVersionCode = localInstalledVersion,
+    installedVersionCode = null,
 )
 
 internal fun mapDownloadStorageError(cause: Throwable) = AppError(

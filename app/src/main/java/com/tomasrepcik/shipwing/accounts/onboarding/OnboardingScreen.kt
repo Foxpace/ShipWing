@@ -10,16 +10,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.tomasrepcik.shipwing.R
-import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
 import com.tomasrepcik.shipwing.platform.design.ShipWingSpacing
+import com.tomasrepcik.shipwing.platform.design.ShipWingTheme
 import com.tomasrepcik.shipwing.platform.design.ShipWingTopBar
-import com.tomasrepcik.shipwing.accounts.onboarding.GoogleAccountOption
-import com.tomasrepcik.shipwing.accounts.onboarding.ServiceAccountOption
 
 @Composable
 fun OnboardingScreen(
@@ -41,10 +40,15 @@ fun OnboardingScreen(
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
                 .verticalScroll(rememberScrollState()).padding(ShipWingSpacing.screen),
-            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.item),
+            verticalArrangement = Arrangement.spacedBy(ShipWingSpacing.screen),
         ) {
+            Text(
+                stringResource(R.string.onboarding_play_access),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             GoogleAccountOption(
-                isSaving = state.isSaving,
+                state = state,
                 onConnect = { onAction(OnboardingAction.ConnectGoogleAccountClicked) },
             )
             ServiceAccountOption(
