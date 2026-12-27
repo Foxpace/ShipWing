@@ -41,16 +41,19 @@ fi
 export ANDROID_SERIAL="$device_serial"
 mkdir -p "$output_directory"
 
+capture_start="/data/local/tmp/shipwing-readme-start"
+"$adb_command" -s "$device_serial" shell touch "$capture_start"
+
 "$repository_root/gradlew" :app:connectedDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.class="$test_class"
 
 for screenshot in applications-light.png build-light.png settings-dark.png; do
     screenshot_stem="${screenshot%.png}"
     device_screenshot="$($adb_command -s "$device_serial" shell \
-        "find /sdcard/Pictures/ShipWing -type f -name '${screenshot_stem}*.png' -size +0c -print" \
-        | tr -d '\r' | tail -n 1)"
-    if [[ -z "$device_screenshot" ]]; then
-        echo "No non-empty screenshot was generated: $screenshot" >&2
+        "find /sdcard/Pictures/ShipWing -type f -newer '$capture_start' -name '${screenshot_stem}*.png' -size +0c -print" \
+        | tr -d '\r')"
+    if [[ -z "$device_screenshot" || "$device_screenshot" == *$'\n'* ]]; then
+        echo "Expected one fresh, non-empty screenshot: $screenshot" >&2
         exit 1
     fi
     temporary_screenshot="$(mktemp "${TMPDIR:-/tmp}/shipwing-screenshot.XXXXXX")"

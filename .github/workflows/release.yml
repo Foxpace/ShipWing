@@ -8,39 +8,32 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: shipwing-release
+  # GitHub supports queued runs, but Android Studio’s bundled schema predates them.
+  # noinspection YAMLSchemaValidation
+  queue: max
+
 jobs:
   release:
-    if: github.event.pull_request.merged == true
+    if: github.event.deleted == false
     runs-on: ubuntu-latest
-    concurrency:
-      group: shipwing-release
-      queue: max
-    env:
-      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Select the merged commit and next version
+      - name: Select the next release version
         id: release
         shell: bash
-        env:
-          MERGED_AT: ${{ github.event.pull_request.merged_at }}
         run: |
-          git merge-base --is-ancestor "$MERGE_SHA" origin/master
-          git checkout --detach "$MERGE_SHA"
-
-          # GitHub reports merged_at in UTC, e.g. 2026-12-27T09:30:00Z.
-          day=${MERGED_AT:0:10}
-          hour=$((10#${MERGED_AT:11:2}))
-          base="${day//-/.}.$hour"
-          if [[ -n $(git tag --points-at HEAD --list "v$base" "v$base.*") ]]; then
-            echo "This merge already has a release tag."
+          if [[ -n $(git tag --points-at "$GITHUB_SHA" --list 'v????.??.??.*') ]]; then
+            echo "This commit already has a release tag."
             exit 0
           fi
 
+          base=$(date -u +%Y.%m.%d.%-H)
           version=$base
           sequence=1
           while git show-ref --verify --quiet "refs/tags/v$version"; do
@@ -100,5 +93,5 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           APK: ${{ steps.release.outputs.apk }}
         run: |
-          gh release create "v$VERSION" "$APK" --target "$MERGE_SHA" \
+          gh release create "v$VERSION" "$APK" --target "$GITHUB_SHA" \
             --title "ShipWing $VERSION (build $GITHUB_RUN_NUMBER)" --generate-notes

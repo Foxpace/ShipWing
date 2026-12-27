@@ -1,14 +1,10 @@
-<p align="center">
-  <img src="artwork/shipwing-app-icon.svg" width="132" alt="ShipWing app icon">
-</p>
+<img src="artwork/shipwing-app-icon.svg" width="132" alt="ShipWing app icon">
 
-<h1 align="center">ShipWing</h1>
+# ShipWing
 
-<p align="center">
-  Google Play test builds, delivered to the Android device that needs them.
-</p>
+Google Play test builds, delivered to the Android device that needs them.
 
-<p align="center">
+<p>
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&amp;logoColor=white">
   <img alt="Kotlin 2.5.0" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&amp;logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&amp;logoColor=white">
@@ -16,18 +12,10 @@
 
 ## See it in use
 
-<table>
-  <tr>
-    <td width="33%"><img src="artwork/screenshots/applications-light.png" alt="ShipWing applications"></td>
-    <td width="33%"><img src="artwork/screenshots/build-light.png" alt="ShipWing build details"></td>
-    <td width="33%"><img src="artwork/screenshots/settings-dark.png" alt="ShipWing settings"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Find every app your accounts can access.</sub></td>
-    <td align="center"><sub>Check a build before it reaches the installer.</sub></td>
-    <td align="center"><sub>Control privacy, appearance, and storage.</sub></td>
-  </tr>
-</table>
+| Apps                                                | App details                                         | Settings                                           |
+| --------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| ![Apps](artwork/screenshots/applications-light.png) | ![App details](artwork/screenshots/build-light.png) | ![Settings](artwork/screenshots/settings-dark.png) |
+| Find every app your accounts can access.            | Check a build before it reaches the installer.      | Control privacy, appearance, and storage.          |
 
 ## The idea
 
@@ -59,23 +47,23 @@ Play Store testing invitations and Play Console permissions are separate. Ask a 
 
 ## How it is built
 
-ShipWing uses MVVM with a unidirectional MVI screen contract. Compose screens render immutable state and send typed actions to a ViewModel. Routes handle navigation and Android callbacks. ViewModels delegate multi-step work to use cases and call repositories directly for simple reads and writes.
+ShipWing uses MVVM with a unidirectional MVI screen contract. Compose screens render immutable state and send typed actions to a ViewModel. Routes handle navigation and Android callbacks. ViewModels delegate multistep work to use cases and call repositories directly for simple reads and writes.
 
 Koin supplies repositories and Android adapters. Retrofit talks to Google APIs. Room and SQLCipher store local data, while WorkManager checks for new builds.
 
-| Path | Purpose |
-| --- | --- |
-| `app/src/main/java/.../accounts` | Account connection, authorization, and removal |
-| `app/src/main/java/.../storeapps` | App overview, details, metadata refresh, and installation workflow |
-| `app/src/main/java/.../downloads` | APK transfer, verification, encrypted storage, and Android installation |
-| `app/src/main/java/.../settings` | Settings and privacy lock |
-| `app/src/main/java/.../diagnostics` | Local error recording and diagnostic screens |
-| `app/src/main/java/.../notifications` | New-build notification rules and delivery |
-| `app/src/main/java/.../history` | Installation-attempt recording |
-| `app/src/main/java/.../platform` | Shared security, database, network, and UI contracts |
-| `app/src/main/java/.../app` | Startup, navigation, and dependency injection |
-| [JVM tests](app/src/test/README.md) | JVM behavior and state tests |
-| [Device tests](app/src/androidTest/README.md) | Device-level database, security, and UI tests |
+| Path                                          | Purpose                                                                 |
+| --------------------------------------------- | ----------------------------------------------------------------------- |
+| `app/src/main/java/.../accounts`              | Account connection, authorization, and removal                          |
+| `app/src/main/java/.../storeapps`             | App overview, details, metadata refresh, and installation workflow      |
+| `app/src/main/java/.../downloads`             | APK transfer, verification, encrypted storage, and Android installation |
+| `app/src/main/java/.../settings`              | Settings and privacy lock                                               |
+| `app/src/main/java/.../diagnostics`           | Local error recording and diagnostic screens                            |
+| `app/src/main/java/.../notifications`         | New-build notification rules and delivery                               |
+| `app/src/main/java/.../history`               | Installation-attempt recording                                          |
+| `app/src/main/java/.../platform`              | Shared security, database, network, and UI contracts                    |
+| `app/src/main/java/.../app`                   | Startup, navigation, and dependency injection                           |
+| [JVM tests](app/src/test/README.md)           | JVM behavior and state tests                                            |
+| [Device tests](app/src/androidTest/README.md) | Device-level database, security, and UI tests                           |
 
 [architecture.md](architecture.md) documents the dependency rules. [PRODUCT.md](PRODUCT.md) defines the behavior and security model.
 
@@ -94,20 +82,20 @@ Interactive Google sign-in in a fork needs OAuth configuration for that fork's p
 
 The [pull request workflow](.github/workflows/tests.yml) runs the JVM suite when a PR opens, reopens, or receives new commits. Device and live Play tests remain opt-in.
 
-Merging a PR into `master` starts [Release ShipWing](.github/workflows/release.yml). It builds the merged commit, signs and verifies the APK, stores it with the Actions run, and attaches it to a new GitHub release. Direct pushes and unmerged PRs do not publish releases.
+Every push to `master`, including a merged PR, starts [Release ShipWing](.github/workflows/release.yml). It builds the commit at the tip of that push, signs and verifies the APK, stores it with the Actions run, and attaches it to a new GitHub release.
 
-The version name uses the UTC merge time in `YYYY.mm.dd.H` format. Three merges during the same hour produce tags such as `v2026.12.27.9`, `v2026.12.27.9.2`, and `v2026.12.27.9.3`.
+The version name uses the UTC time when the job selects a version in `YYYY.mm.dd.H` format. Three releases during the same hour produce tags such as `v2026.12.27.9`, `v2026.12.27.9.2`, and `v2026.12.27.9.3`.
 
-The Android `versionCode` and the build number in the release title both use the release workflow's `GITHUB_RUN_NUMBER`. Failed or skipped runs can leave gaps. Reruns keep the original number and skip publication if the merge already has a release tag.
+The Android `versionCode` and the build number in the release title both use the release workflow's `GITHUB_RUN_NUMBER`. Failed or skipped runs can leave gaps. Reruns keep the original number and skip publication if the commit already has a release tag.
 
-Before the first merge, add these repository secrets under **Settings → Secrets and variables → Actions**. Keep the same signing key for future updates and register its certificate for Google sign-in.
+Before the first release, add these repository secrets under **Settings → Secrets and variables → Actions**. Keep the same signing key for future updates and register its certificate for Google sign-in.
 
-| Secret | Value |
-| --- | --- |
-| `KEYSTORE_BASE64` | Base64-encoded release keystore, without line breaks |
-| `KEYSTORE_PASSWORD` | Keystore password |
-| `KEY_ALIAS` | Alias of the signing key |
-| `KEY_PASSWORD` | Password for that key |
+| Secret              | Value                                                |
+| ------------------- | ---------------------------------------------------- |
+| `KEYSTORE_BASE64`   | Base64-encoded release keystore, without line breaks |
+| `KEYSTORE_PASSWORD` | Keystore password                                    |
+| `KEY_ALIAS`         | Alias of the signing key                             |
+| `KEY_PASSWORD`      | Password for that key                                |
 
 With GitHub CLI authenticated in this checkout, you can set the keystore secret directly from a file outside the repository.
 
