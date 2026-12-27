@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - master
+    paths:
+      - 'app/src/main/**'
+      - 'app/src/release/**'
+      - 'app/build.gradle.kts'
+      - 'app/*.pro'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/libs.versions.toml'
 
 permissions:
   contents: write

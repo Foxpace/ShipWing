@@ -1,14 +1,12 @@
-<img src="artwork/shipwing-app-icon.svg" width="132" alt="ShipWing app icon">
-
-# ShipWing
-
-Google Play test builds, delivered to the Android device that needs them.
-
-<p>
+<!--suppress HtmlDeprecatedAttribute -->
+<div align="center">
+  <img src="artwork/shipwing-app-icon.svg" width="132" alt="ShipWing app icon">
+  <h1>ShipWing</h1>
+  <p>Google Play test builds, delivered to the Android device that needs them.</p>
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&amp;logoColor=white">
   <img alt="Kotlin 2.5.0" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&amp;logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&amp;logoColor=white">
-</p>
+</div>
 
 ## See it in use
 
@@ -77,28 +75,3 @@ You need JDK 17 and Android SDK Platform 37.1. ShipWing supports Android 10 and 
 ```
 
 Interactive Google sign-in in a fork needs OAuth configuration for that fork's package name and signing certificate. Service-account import works from a JSON file.
-
-## GitHub Actions
-
-The [pull request workflow](.github/workflows/tests.yml) runs the JVM suite when a PR opens, reopens, or receives new commits. Device and live Play tests remain opt-in.
-
-Every push to `master`, including a merged PR, starts [Release ShipWing](.github/workflows/release.yml). It builds the commit at the tip of that push, signs and verifies the APK, stores it with the Actions run, and attaches it to a new GitHub release.
-
-The version name uses the UTC time when the job selects a version in `YYYY.mm.dd.H` format. Three releases during the same hour produce tags such as `v2026.12.27.9`, `v2026.12.27.9.2`, and `v2026.12.27.9.3`.
-
-The Android `versionCode` and the build number in the release title both use the release workflow's `GITHUB_RUN_NUMBER`. Failed or skipped runs can leave gaps. Reruns keep the original number and skip publication if the commit already has a release tag.
-
-Before the first release, add these repository secrets under **Settings → Secrets and variables → Actions**. Keep the same signing key for future updates and register its certificate for Google sign-in.
-
-| Secret              | Value                                                |
-| ------------------- | ---------------------------------------------------- |
-| `KEYSTORE_BASE64`   | Base64-encoded release keystore, without line breaks |
-| `KEYSTORE_PASSWORD` | Keystore password                                    |
-| `KEY_ALIAS`         | Alias of the signing key                             |
-| `KEY_PASSWORD`      | Password for that key                                |
-
-With GitHub CLI authenticated in this checkout, you can set the keystore secret directly from a file outside the repository.
-
-```bash
-base64 < /path/to/shipwing.jks | tr -d '\n' | gh secret set KEYSTORE_BASE64
-```
