@@ -39,6 +39,7 @@ ShipWing helps QA teams and other authorized employees install Google Play build
 
 ## Settings and privacy
 
+- Show a Privacy policy link in Settings. Open the published policy in the device browser.
 - Settings opens Accounts and Local diagnostics. Apply System, Light or Dark appearance immediately and persist the choice. Show storage use.
 - Require biometrics or the device credential to change the privacy lock. Lock after ten minutes in the background, hide sensitive previews and keep background refresh working.
 - Encrypt local storage. Keep Google access tokens in memory only. Remove previously saved tokens on credential read or reconnection. Never log secrets.

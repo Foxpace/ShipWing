@@ -105,6 +105,9 @@ private fun SettingsContent(
         NavigationSetting(stringResource(R.string.introduction_title), Icons.Outlined.Info) {
             onAction(SettingsAction.OpenIntroduction)
         }
+        NavigationSetting(stringResource(R.string.settings_privacy_policy), Icons.Outlined.Info) {
+            onAction(SettingsAction.OpenPrivacyPolicy)
+        }
         SettingsSectionTitle(stringResource(R.string.settings_diagnostics))
         NavigationSetting(stringResource(R.string.diagnostics_title), Icons.Outlined.BugReport) {
             onAction(SettingsAction.OpenDiagnostics)

@@ -96,6 +96,8 @@
     <string name="settings_title">Nastavenia</string>
     <string name="settings_manage_accounts">Spravovať účty</string>
     <string name="settings_privacy">Súkromie</string>
+    <string name="settings_privacy_policy">Zásady ochrany osobných údajov</string>
+    <string name="settings_privacy_policy_unavailable">Na otvorenie zásad ochrany osobných údajov si nainštalujte prehliadač.</string>
     <string name="settings_privacy_lock">Biometrický zámok súkromia</string>
     <string name="settings_appearance">Vzhľad</string>
     <string name="settings_data_usage">Využitie dát</string>

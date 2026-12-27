@@ -47,9 +47,10 @@ jobs:
       - name: Build release APK and Android App Bundle
         if: steps.release.outputs.version
         run: |
-          gradle --no-daemon :app:assembleRelease :app:bundleRelease \
+          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease \
             -PshipwingVersionName=${{ steps.release.outputs.version }} \
             -PshipwingVersionCode="$GITHUB_RUN_NUMBER"
+          python3 store/google_play/audit.py
 
       - name: Sign and verify APK and Android App Bundle
         if: steps.release.outputs.version
@@ -126,7 +127,10 @@ jobs:
           bundler: '4.0.20'
           bundler-cache: true
 
-      - name: Publish to Google Play internal testing
+      - name: Prepare and validate the store listings
+        run: python3 store/google_play/metadata.py
+
+      - name: Upload the internal draft and store listings
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64 }}
           AAB_PATH: ${{ runner.temp }}/ShipWing.aab

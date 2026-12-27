@@ -1,8 +1,5 @@
 *.iml
 .gradle
-/gradlew
-/gradlew.bat
-/gradle/wrapper/gradle-wrapper.jar
 /local.properties
 .idea/*
 !/.idea/inspectionProfiles/

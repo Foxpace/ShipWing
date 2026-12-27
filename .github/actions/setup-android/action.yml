@@ -8,20 +8,15 @@ runs:
         distribution: temurin
         java-version: '25'
 
-    # Only the wrapper properties are tracked in Git.
-    - name: Read the pinned Gradle version
-      id: gradle
-      shell: bash
-      run: |
-        version=$(sed -nE 's|^distributionUrl=.*/gradle-([0-9.]+)-bin\.zip$|\1|p' gradle/wrapper/gradle-wrapper.properties)
-        echo "version=${version:?Missing Gradle distribution version}" >> "$GITHUB_OUTPUT"
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: >-
+          platform-tools
+          platforms;android-37.1
+          build-tools;37.0.0
 
     - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      with:
-        gradle-version: ${{ steps.gradle.outputs.version }}
 
-    - name: Install Android SDK packages
+    - name: Add apksigner to PATH
       shell: bash
-      run: |
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0"
-        echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+      run: echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"

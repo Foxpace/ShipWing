@@ -1,5 +1,8 @@
 package com.tomasrepcik.shipwing.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.core.net.toUri
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,13 @@ fun SettingsRoute(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is SettingsEffect.Navigation -> onNavigate(effect)
+                is SettingsEffect.OpenPrivacyPolicy -> {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onAction(SettingsAction.PrivacyPolicyUnavailable)
+                    }
+                }
                 is SettingsEffect.AuthenticatePrivacyLockChange ->
                     authenticatePrivacyLockChange(biometricAuthenticator, viewModel, effect.enabled)
                 SettingsEffect.RestartAfterErase -> onRestart()
